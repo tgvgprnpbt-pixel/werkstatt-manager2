@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#d9480f">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#d9480f"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" href="apple-touch-icon.png">
 <title>Werkstatt-Manager</title>
 <style>
 :root{--bg:#f5f6f8;--card:#fff;--tx:#1c2430;--mu:#6b7686;--bd:#dde1e8;--ac:#d9480f;--ac2:#fff;--ok:#2b8a3e;
@@ -244,7 +244,7 @@ function specPrompt(v,q){return `Du bist Kfz-Meister in Deutschland. Beantworte 
 /* ---------- Detailansicht Kunde / Fahrzeug ---------- */
 let det={type:"",id:""},preC="",cf="";
 const CATS=["Kunde","Familie","Freunde"];
-const VERSION="1.0.2";
+const VERSION="1.0.3";
 const catOf=id=>(S.customers.find(x=>x.id===id)||{}).cat||"Kunde";
 const catSel=(id,cur)=>`<select id="${id}">${CATS.map(k=>`<option ${(cur||"Kunde")===k?"selected":""}>${k}</option>`).join("")}</select>`;
 function openDetail(t,id,back){det={type:t,id,back};tab=t==="c"?"customers":"vehicles";edit=null;render();scrollTo(0,0)}
@@ -321,17 +321,24 @@ function vVehDetail(){
 }
 
 /* ---------- Logo ---------- */
-let iconKey="";
-function updateIcon(){
+let iconKey="",staticIcon=null;
+async function hasStaticIcon(){if(staticIcon!==null)return staticIcon;try{const r=await fetch("apple-touch-icon.png",{method:"HEAD",cache:"no-store"});staticIcon=r.ok}catch(e){staticIcon=false}return staticIcon}
+async function iconCanvas(size){
+  const c=document.createElement("canvas");c.width=c.height=size;const x=c.getContext("2d");
+  const lg=S.settings.logo&&String(S.settings.logo).startsWith("data:image/")?S.settings.logo:"";
+  if(lg){const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=lg});
+    x.fillStyle="#fff";x.fillRect(0,0,size,size);const m=size*0.78,k=Math.min(m/im.width,m/im.height),w=im.width*k,h=im.height*k;x.drawImage(im,(size-w)/2,(size-h)/2,w,h)}
+  else{const ini=(S.settings.shop||"W").split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()||"W";
+    x.fillStyle="#d9480f";x.fillRect(0,0,size,size);x.fillStyle="#fff";x.font="800 "+Math.round(size*0.43)+"px system-ui,sans-serif";x.textAlign="center";x.textBaseline="middle";x.fillText(ini,size/2,size*0.53)}
+  return c}
+async function updateIcon(){
   const lg=S.settings.logo&&String(S.settings.logo).startsWith("data:image/")?S.settings.logo:"";
   const shop=S.settings.shop||"Werkstatt-Manager",key=lg.length+"|"+shop;if(key===iconKey)return;iconKey=key;
   document.title=shop;
-  const c=document.createElement("canvas");c.width=c.height=180;const x=c.getContext("2d");
-  const done=()=>{const u=c.toDataURL("image/png");
-    ["apple-touch-icon","icon"].forEach(rel=>{let l=document.querySelector('link[rel="'+rel+'"]');if(!l){l=document.createElement("link");l.rel=rel;document.head.appendChild(l)}l.href=u})};
-  if(lg){const im=new Image();im.onload=()=>{x.fillStyle="#fff";x.fillRect(0,0,180,180);const k=Math.min(140/im.width,140/im.height),w=im.width*k,h=im.height*k;x.drawImage(im,(180-w)/2,(180-h)/2,w,h);done()};im.onerror=()=>{iconKey=""};im.src=lg}
-  else{const ini=shop.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()||"W";
-    x.fillStyle="#d9480f";x.fillRect(0,0,180,180);x.fillStyle="#fff";x.font="800 78px system-ui,sans-serif";x.textAlign="center";x.textBaseline="middle";x.fillText(ini,90,96);done()}
+  if(await hasStaticIcon())return;
+  try{const u=(await iconCanvas(180)).toDataURL("image/png");
+    ["apple-touch-icon","icon"].forEach(rel=>{let l=document.querySelector('link[rel="'+rel+'"]');if(!l){l=document.createElement("link");l.rel=rel;document.head.appendChild(l)}l.href=u})}
+  catch(e){iconKey=""}
 }
 function mainJSON(){const c=JSON.parse(JSON.stringify(S));if(c.settings)delete c.settings.logo;return JSON.stringify(c)}
 async function saveLogo(){const l=S.settings.logo||"";try{localStorage.setItem("werkstatt_logo",l)}catch(e){}
@@ -660,6 +667,7 @@ function vSettings(){
   <p class="warn">${dbDoc?"Daten werden in der App gespeichert und sind für alle mit Zugriff sichtbar.":"Daten werden nur lokal in diesem Browser gespeichert."}</p></div>
   <div class="card"><h2>Logo</h2><div style="display:flex;align-items:center;gap:14px;margin-bottom:10px">${logoHTML()}<span class="mu">${S.settings.logo?"Eigenes Logo":"Standard-Logo (Initialen)"}</span></div>
   <input type="file" id="lf" accept="image/png,image/jpeg,image/webp"> ${S.settings.logo?'<p><button class="g" id="lr">Logo entfernen</button></p>':""}
+  <p><button class="g" id="icd">App-Symbol als Datei laden (PNG)</button></p><p class="warn">Für ein festes Home-Bildschirm-Symbol auf GitHub: Datei unverändert als <b>apple-touch-icon.png</b> neben die index.html hochladen, danach das Symbol auf dem iPhone neu hinzufügen.</p>
   <p class="warn">Erscheint oben in der App, im Service-Protokoll und im Angebot. PNG mit transparentem Hintergrund eignet sich am besten.</p></div>
   <div class="card"><h2>KI-Funktionen (optional)</h2><label>Anthropic-API-Schlüssel</label>
   <input id="ky" type="password" autocomplete="off" placeholder="${getKey()?"gespeichert (…"+getKey().slice(-4)+")":"sk-ant-…"}">
@@ -673,6 +681,7 @@ function vSettings(){
     try{const b=await createImageBitmap(f);const k=Math.min(1,300/Math.max(b.width,b.height));const c=document.createElement("canvas");c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext("2d").drawImage(b,0,0,c.width,c.height);
       let u=c.toDataURL("image/png");if(u.length>120000)u=c.toDataURL("image/webp",.85);if(u.length>120000)u=c.toDataURL("image/jpeg",.8);S.settings.logo=u;persist();saveLogo();render()}catch(e){alert("Bild konnte nicht gelesen werden.")}};
   const lr=$("#lr");if(lr)lr.onclick=()=>{delete S.settings.logo;persist();saveLogo();render()};
+  const icd=$("#icd");if(icd)icd.onclick=async()=>{try{const c=await iconCanvas(180);c.toBlob(b=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="apple-touch-icon.png";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)},"image/png")}catch(e){alert("Symbol konnte nicht erstellt werden.")}};
   $("#kk").onclick=async()=>{const k=$("#ky").value.trim();if(!k)return;localStorage.setItem("werkstatt_key",k);sample=await claude.use("sample");alert("Schlüssel gespeichert.");render()};
   const kr=$("#kr");if(kr)kr.onclick=()=>{localStorage.removeItem("werkstatt_key");sample=null;render()};
   $("#bx").onclick=async()=>{const d=await claude.use("downloads");await d.save({filename:"werkstatt-sicherung-"+new Date().toISOString().slice(0,10)+".json",data:JSON.stringify(S)});localStorage.setItem("werkstatt_lastbackup",new Date().toISOString());render()};
