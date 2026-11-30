@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#d9480f">
+<title>Werkstatt-Manager</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--tx:#1c2430;--mu:#6b7686;--bd:#dde1e8;--ac:#d9480f;--ac2:#fff;--ok:#2b8a3e;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14181f;--card:#1e242e;--tx:#e8ecf2;--mu:#98a3b3;--bd:#323b49;--ac:#ff7a3d;--ac2:#1a1a1a;--ok:#69db7c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14181f;--card:#1e242e;--tx:#e8ecf2;--mu:#98a3b3;--bd:#323b49;--ac:#ff7a3d;--ac2:#1a1a1a;--ok:#69db7c;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:14px 16px 0;max-width:900px;margin:auto}
+h1{font-size:20px;margin:0 0 10px}
+nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px}
+nav button{flex:none;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:8px 14px;border-radius:20px;font:inherit;cursor:pointer}
+nav button.on{background:var(--ac);color:var(--ac2);border-color:var(--ac)}
+main{max-width:900px;margin:auto;padding:0 16px 40px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+h2{font-size:16px;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+label{display:block;font-size:12px;color:var(--mu);margin-bottom:2px}
+input,select,textarea{width:100%;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+button.b{background:var(--ac);color:var(--ac2);border:0;padding:9px 14px;border-radius:8px;font:inherit;cursor:pointer;font-weight:600}
+button.g{background:transparent;color:var(--mu);border:1px solid var(--bd);padding:6px 10px;border-radius:8px;font:inherit;cursor:pointer}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--bd)}
+.row:first-of-type{border-top:0}
+.mu{color:var(--mu);font-size:13px}
+.acts{display:flex;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+a.b{background:var(--ac);color:var(--ac2);padding:9px 14px;border-radius:8px;font-weight:600;text-decoration:none;display:inline-block}
+.tbl{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:520px}
+td,th{padding:6px 4px;text-align:left;font-size:14px}
+th{font-size:12px;color:var(--mu);font-weight:500}
+td input{padding:6px}
+.sum{text-align:right;margin-top:10px}
+.sum div{margin:2px 0}.tot{font-size:18px;font-weight:700;color:var(--ac)}
+.tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:10px;background:var(--bg);border:1px solid var(--bd);color:var(--mu)}
+.warn{font-size:12px;color:var(--mu);margin-top:8px}
+.hide{display:none}
+@media print{header,.noprint{display:none!important}body{background:#fff;color:#000}main{padding:0;max-width:none}#proto{border:0!important;padding:0!important}}
+</style></head><body>
+<header><h1 style="display:flex;align-items:center;gap:10px"><span id="logo"></span><span id="shop">Werkstatt-Manager</span></h1>
+<nav id="nav"></nav></header>
+<main id="main"></main>
+<script>
+"use strict";
+/* ===== Eigenständige Version: lokale Speicherung, optionale KI per eigenem API-Schlüssel ===== */
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+const MODEL="claude-sonnet-5-5";
+const getKey=()=>{try{return localStorage.getItem("werkstatt_key")||""}catch(e){return ""}};
+const b64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(b)});
+async function callAI(input,opts){
+  opts=opts||{};const key=getKey();if(!key)throw{code:"not_granted",message:"Kein API-Schlüssel"};
+  const content=[];
+  for(const im of [].concat(opts.images||[]))content.push({type:"image",source:{type:"base64",media_type:im.type||"image/jpeg",data:await b64(im)}});
+  content.push({type:"text",text:input});
+  const stream=typeof opts.onText==="function";
+  let res;
+  try{res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:MODEL,max_tokens:2500,stream,messages:[{role:"user",content}]})})}catch(e){throw{code:"network",message:String(e)}}
+  if(!res.ok)throw{code:res.status===401||res.status===403?"not_granted":res.status===429?"rate_limited":"error",message:await res.text()};
+  if(!stream){const d=await res.json();return{text:(d.content||[]).map(c=>c.text||"").join(""),truncated:d.stop_reason==="max_tokens"}}
+  const rd=res.body.getReader(),dec=new TextDecoder();let buf="",acc="";
+  for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
+    const lines=buf.split("\n");buf=lines.pop();
+    for(const ln of lines){if(!ln.startsWith("data:"))continue;try{const ev=JSON.parse(ln.slice(5));if(ev.type==="content_block_delta"&&ev.delta&&ev.delta.text){acc+=ev.delta.text;opts.onText({text:acc,delta:ev.delta.text})}}catch(e){}}}
+  return{text:acc,truncated:false}
+}
+const sampleFn=Object.assign((i,o)=>callAI(i,o),{
+  json:async(i,o)=>{const r=await callAI(i,o);let t=r.text.replace(/```json|```/g,"").trim();const a=t.search(/[\[{]/);if(a>0)t=t.slice(a);const z=Math.max(t.lastIndexOf("]"),t.lastIndexOf("}"));if(z>=0)t=t.slice(0,z+1);try{return JSON.parse(t)}catch(e){throw{code:"invalid_json",message:"Ungültige Antwort",text:r.text}}},
+  limits:async()=>({maxPromptBytes:200000,images:{maxCount:1,mediaTypes:["image/jpeg","image/png"]}})});
+const claude={async use(n){
+  if(n==="sample")return getKey()?sampleFn:null;
+  if(n==="downloads")return{save:async({filename,data})=>{const type=/\.json$/.test(filename)?"application/json":"text/html";const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:type+";charset=utf-8"}));a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}};
+  return null}};
+const $=s=>document.querySelector(s);
+/* Browser-Dialoge (alert/confirm) sind in der eingebetteten Seite blockiert -> eigene Meldung */
+window.alert=m=>{let t=document.getElementById("toast");if(!t){t=document.createElement("div");t.id="toast";t.style.cssText="position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:99;max-width:90%;font-size:14px";document.body.appendChild(t)}t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",3000)};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const eur=n=>(Number(n)||0).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
+let S={customers:[],vehicles:[],quotes:[],service:[],insp:{},settings:{shop:"Meine Werkstatt",rate:95,vat:19}};
+let tab="customers",edit=null,ai={items:[],busy:false,err:""},draft=newDraft(),dbDoc=null,sample=null,saveT=null,status="";
+function newDraft(){return{id:uid(),customerId:"",vehicleId:"",items:[],hours:1,rate:S.settings.rate,note:""}}
+
+/* ---------- Speicher: db (geteilt) mit localStorage als Rückfall ---------- */
+function load(){try{const r=localStorage.getItem("werkstatt");if(r)Object.assign(S,JSON.parse(r))}catch(e){}}
+function persist(){
+  try{localStorage.setItem("werkstatt",JSON.stringify(S))}catch(e){}
+  clearTimeout(saveT);
+  saveT=setTimeout(async()=>{if(dbDoc){try{await dbDoc.set({json:mainJSON()})}catch(e){status="Speichern fehlgeschlagen"}}await snapshot((TABS.find(t=>t[0]===tab)||["","Einstellungen"])[1])},800);
+}
+async function init(){
+  load();lastSnap=snapJSON();render();
+  try{
+    const [db,sm]=await Promise.all([claude.use("db"),claude.use("sample")]);
+    sample=sm;
+    if(db){dbX=db;dbDoc=db.doc("app/data");const localLogo=S.settings.logo;
+      const t=setTimeout(()=>{},10000);
+      try{const snap=await dbDoc.get();clearTimeout(t);
+        if(snap.exists&&snap.data().json){S=Object.assign(S,JSON.parse(snap.data().json))}
+        else if(S.customers.length||S.vehicles.length||S.quotes.length){await dbDoc.set({json:mainJSON()})}
+      }catch(e){dbDoc=null}
+      S.settings=S.settings||{};
+      try{const ld=await dbX.doc("app/logo").get();const dl=ld.exists?ld.data().data:"";if(dl)S.settings.logo=dl;else if(localLogo){S.settings.logo=localLogo;saveLogo()}}catch(e){if(localLogo)S.settings.logo=localLogo}
+      lastSnap=snapJSON();
+    }
+  }catch(e){}
+  render();
+}
+
+/* ---------- Versionen (automatische Stand-Sicherung) ---------- */
+let dbX=null,lastSnap="",vers=[];
+const pad5=n=>String(n).padStart(5,"0");
+function snapJSON(){const c=JSON.parse(JSON.stringify(S));if(c.settings)delete c.settings.logo;delete c.verNo;return JSON.stringify(c)}
+async function snapshot(label){
+  const js=snapJSON();if(js===lastSnap)return;lastSnap=js;
+  S.verNo=(S.verNo||0)+1;const id=pad5(S.verNo);
+  const meta={no:S.verNo,at:new Date().toISOString(),label,sum:`${S.customers.length} Kunden · ${S.vehicles.length} Fahrzeuge · ${S.quotes.length} Angebote`};
+  try{
+    if(dbX){await dbX.collection("vdata").doc(id).set({json:js});await dbX.collection("versions").doc(id).set(meta);
+      if(S.verNo>50){const o=pad5(S.verNo-50);dbX.collection("versions").doc(o).delete().catch(()=>{});dbX.collection("vdata").doc(o).delete().catch(()=>{})}}
+    else{const l=JSON.parse(localStorage.getItem("werkstatt_versions")||"[]");l.push({...meta,json:js});try{localStorage.setItem("werkstatt_versions",JSON.stringify(l.slice(-20)))}catch(e){}}
+  }catch(e){}
+  try{localStorage.setItem("werkstatt",JSON.stringify(S))}catch(e){}
+  if(dbDoc)try{await dbDoc.set({json:mainJSON()})}catch(e){}
+  if(tab==="settings"){await loadVers();vVersions()}
+}
+async function loadVers(){
+  try{if(dbX){const q=await dbX.collection("versions").limit(100).get();vers=q.docs.map(d=>d.data())}
+    else vers=JSON.parse(localStorage.getItem("werkstatt_versions")||"[]");
+    vers.sort((a,b)=>b.no-a.no)}catch(e){vers=[]}
+}
+async function restoreV(no){
+  let js="";
+  try{if(dbX){const d=await dbX.collection("vdata").doc(pad5(no)).get();js=d.exists?d.data().json:""}
+    else js=(JSON.parse(localStorage.getItem("werkstatt_versions")||"[]").find(x=>x.no===no)||{}).json||""}catch(e){}
+  if(!js)return alert("Diese Version konnte nicht geladen werden.");
+  await snapshot("Vor Wiederherstellung");
+  const old=JSON.parse(js),logo=S.settings.logo,vn=S.verNo;
+  S=Object.assign({customers:[],vehicles:[],quotes:[],service:[],insp:{}},old);
+  S.settings=Object.assign({shop:"Meine Werkstatt",rate:95,vat:19},old.settings);
+  if(logo)S.settings.logo=logo;S.verNo=vn;
+  draft=newDraft();edit=null;lastSnap="";
+  await snapshot("Wiederhergestellt: Version "+no);
+  alert("Version "+no+" wiederhergestellt.");render();
+}
+function vVersions(){
+  const box=$("#verbox");if(!box)return;box.innerHTML=`<div class="card"><h2>Versionen (${vers.length})</h2>
+  <p class="mu">Bei jeder Änderung wird automatisch ein Stand gesichert (die letzten 20). Du kannst jederzeit zu einem früheren Stand zurück. Vor jeder Wiederherstellung wird der aktuelle Stand ebenfalls als Version gesichert.</p>
+  ${vers.map((v,i)=>`<div class="row"><div><b>Version ${v.no}</b> <span class="tag">${esc(v.label||"")}</span>${i===0?' <span class="tag">aktuell</span>':""}<div class="mu">${esc(new Date(v.at).toLocaleString("de-DE"))}<br>${esc(v.sum||"")}</div></div>${i===0?"":`<button class="g" data-rv="${v.no}">Wiederherstellen</button>`}</div>`).join("")||'<p class="mu">Noch keine Versionen. Sie entstehen mit der nächsten Änderung.</p>'}</div>`;
+  document.querySelectorAll("[data-rv]").forEach(b=>b.onclick=()=>{
+    if(!b.dataset.arm){b.dataset.arm=1;b.textContent="Sicher?";b.style.color="var(--ac)";setTimeout(()=>{if(b.isConnected){delete b.dataset.arm;b.textContent="Wiederherstellen";b.style.color=""}},4000);return}
+    restoreV(Number(b.dataset.rv))});
+}
+
+/* ---------- WhatsApp ---------- */
+let wm={customerId:"",vehicleId:"",tpl:"insp",text:""};
+const TPL=[["insp","Inspektion fällig"],["hu","HU/TÜV fällig"],["term","Terminerinnerung"],["done","Fahrzeug fertig"],["free","Freitext"]];
+function waNum(p){let d=String(p||"").replace(/[^0-9+]/g,"");if(d.startsWith("+"))d=d.slice(1);else if(d.startsWith("00"))d=d.slice(2);else if(d.startsWith("0"))d="49"+d.slice(1);return d.replace(/[^0-9]/g,"")}
+function tplText(k,c,v){
+  const hi=c&&c.name?"Guten Tag "+c.name+",":"Guten Tag,",car=v?"Ihr "+vLabel(v):"Ihr Fahrzeug",sig="\n\nViele Grüße\n"+S.settings.shop;
+  const nx=v?svEntries(v.id).find(s=>s.next):null;
+  const m={insp:hi+"\n\nbei "+car+" steht die nächste Inspektion an"+(nx?" ("+nx.next+")":"")+". Gerne vereinbaren wir einen Termin mit Ihnen."+sig,
+    hu:hi+"\n\ndie Hauptuntersuchung (TÜV) für "+car+" wird bald fällig. Wir übernehmen das gerne für Sie – sagen Sie uns einfach Bescheid."+sig,
+    term:hi+"\n\nwir erinnern Sie an Ihren Werkstatttermin für "+car+" am [Datum] um [Uhrzeit]."+sig,
+    done:hi+"\n\n"+car+" ist fertig und kann abgeholt werden."+sig};
+  return m[k]||""}
+function regen(){if(wm.tpl==="free"||wm.tpl==="quote")return;wm.text=tplText(wm.tpl,S.customers.find(x=>x.id===wm.customerId),S.vehicles.find(x=>x.id===wm.vehicleId))}
+function quoteText(q){
+  const t=calc(q),c=S.customers.find(x=>x.id===q.customerId)||{},v=S.vehicles.find(x=>x.id===q.vehicleId);
+  const L=["Guten Tag"+(c.name?" "+c.name:"")+",","","hier ist Ihr Angebot"+(q.no?" Nr. "+q.no:"")+" von "+S.settings.shop+(v?" für "+vLabel(v):"")+":",""];
+  q.items.filter(i=>i.desc).forEach(i=>L.push("• "+i.qty+"× "+i.desc+": "+eur(i.qty*i.price)));
+  if(Number(q.hours))L.push("• Arbeitszeit "+q.hours+" Std. × "+eur(q.rate)+": "+eur(t.lab));
+  L.push("","Netto: "+eur(t.net),"MwSt "+S.settings.vat+" %: "+eur(t.vat),"Gesamt: "+eur(t.gross));
+  if(q.note)L.push("",q.note);
+  L.push("","Bei Fragen melden Sie sich gerne.","Viele Grüße",S.settings.shop);
+  return L.join("\n")}
+function vMsg(){
+  if(!wm.text&&wm.tpl!=="free")regen();
+  const c=S.customers.find(x=>x.id===wm.customerId),vs=S.vehicles.filter(v=>!wm.customerId||v.customerId===wm.customerId);
+  $("#main").innerHTML=`<div class="card"><h2>Nachricht per WhatsApp</h2><div class="grid">
+  <div><label>Kunde</label><select id="mc">${opts(S.customers,wm.customerId,x=>x.name,"– wählen –")}</select></div>
+  <div><label>Fahrzeug</label><select id="mv">${opts(vs,wm.vehicleId,vLabel,"– ohne –")}</select></div>
+  <div><label>Vorlage</label><select id="mt">${TPL.map(t=>`<option value="${t[0]}" ${wm.tpl===t[0]?"selected":""}>${t[1]}</option>`).join("")}${wm.tpl==="quote"?'<option value="quote" selected>Angebot</option>':""}</select></div></div>
+  <div style="margin-top:8px"><label>Text (frei bearbeitbar)</label><textarea id="mx" rows="10"></textarea></div>
+  <p id="mph" class="warn"></p>
+  <p><a class="b" id="wa" target="_blank" rel="noopener">In WhatsApp öffnen</a> <button class="g" id="mcp">Text kopieren</button></p>
+  <p class="warn">WhatsApp öffnet sich mit dem fertigen Text, du sendest ihn selbst ab. Dateien (z. B. ein PDF) können auf diesem Weg nicht angehängt werden. Telefonnummern ohne Landesvorwahl werden als deutsche Nummer (+49) behandelt.</p></div>`;
+  $("#mx").value=wm.text;
+  const upd=()=>{const num=waNum(c&&c.phone);$("#wa").href="https://wa.me/"+num+"?text="+encodeURIComponent(wm.text);
+    $("#mph").textContent=c?(num?"Geht an +"+num:"Beim Kunden ist keine Telefonnummer hinterlegt – den Kontakt wählst du in WhatsApp selbst."):""};upd();
+  $("#mc").onchange=e=>{wm.customerId=e.target.value;if(!S.vehicles.find(x=>x.id===wm.vehicleId&&x.customerId===wm.customerId))wm.vehicleId="";regen();render()};
+  $("#mv").onchange=e=>{wm.vehicleId=e.target.value;const vv=S.vehicles.find(x=>x.id===wm.vehicleId);if(vv)wm.customerId=vv.customerId;regen();render()};
+  $("#mt").onchange=e=>{wm.tpl=e.target.value;regen();render()};
+  $("#mx").oninput=e=>{wm.text=e.target.value;upd()};
+  $("#mcp").onclick=async()=>{try{await navigator.clipboard.writeText(wm.text);alert("Text kopiert.")}catch(x){$("#mx").select();alert("Bitte den markierten Text manuell kopieren.")}};
+}
+
+/* ---------- Chat-Modus (ohne API-Schlüssel: Anfrage kopieren, Antwort einfügen) ---------- */
+function chatBlock(id,title,hint){return `<div style="border:1px dashed var(--bd);border-radius:10px;padding:10px;margin:8px 0"><b>${title}</b><p class="mu" style="margin:4px 0 8px">${hint}</p><p><button class="b" id="${id}c">Anfrage kopieren</button></p><textarea id="${id}t" rows="4" placeholder="Antwort von Claude hier einfügen"></textarea><p><button class="g" id="${id}g">Übernehmen</button></p></div>`}
+const CHAT_HINT="1. „Anfrage kopieren“ tippen. 2. Im Claude-Chat einfügen und senden. 3. Die Antwort hier einfügen und „Übernehmen“ tippen.";
+async function copyTxt(t){try{await navigator.clipboard.writeText(t);alert("Anfrage kopiert – jetzt im Claude-Chat einfügen.")}catch(e){window.prompt("Text markieren und kopieren:",t)}}
+function parsePaste(t){
+  const tryParse=txt=>{
+    for(let i=0;i<txt.length;i++){const c=txt[i];if(c!=="["&&c!=="{")continue;
+      let d=0,str=false,esc=false,j=i;
+      for(;j<txt.length;j++){const x=txt[j];
+        if(str){if(esc)esc=false;else if(x==="\\")esc=true;else if(x==='"')str=false;continue}
+        if(x==='"'){str=true;continue}
+        if(x==="["||x==="{")d++;else if(x==="]"||x==="}"){d--;if(!d)break}}
+      if(d===0&&j<txt.length){const seg=txt.slice(i,j+1);
+        for(const cand of [seg,seg.replace(/,\s*([\]}])/g,"$1")]){try{const o=JSON.parse(cand);if(o&&typeof o==="object")return o}catch(e){}}}}
+    return null};
+  t=String(t||"").replace(/\u00A0/g," ").replace(/```[a-zA-Z]*/g,"");
+  return tryParse(t)||tryParse(t.replace(/[\u201C\u201D\u201E\u201F]/g,'"').replace(/[\u2018\u2019\u201A]/g,"'"))
+}
+function planFromText(t){
+  const out=[];
+  String(t||"").split(/\r?\n/).forEach(l=>{
+    let cells=l.includes("|")?l.split("|").map(x=>x.trim()).filter(Boolean):[l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/,"").trim()];
+    if(!cells.length)return;const all=cells.join(" ");
+    if(/^[-: ]+$/.test(all))return;
+    const km=all.match(/(\d{1,3}(?:[.\s]\d{3})+|\d{4,6})\s*km/i),mo=all.match(/(\d{1,3})\s*Monat/i),yr=all.match(/(\d{1,2})\s*Jahr/i);
+    if(!km&&!mo&&!yr)return;
+    let name=cells[0].split(/\s[–—:-]\s|:\s/)[0].replace(/\*+/g,"").trim();
+    if(!name||name.length>80)return;
+    out.push({name,km:km?parseInt(km[1].replace(/[^0-9]/g,"")):0,months:mo?parseInt(mo[1]):yr?parseInt(yr[1])*12:0,scope:cells.length>1?cells.slice(1).join(" – ").replace(/\*+/g,"").slice(0,160):"",note:"prüfen"})});
+  return out}
+function pickArr(o){return Array.isArray(o)?o:(o&&typeof o==="object"?(Object.values(o).find(Array.isArray)||(o.name||o.Name?[o]:[])):[])}
+function gk(x,ks){for(const k of ks){const f=Object.keys(x).find(y=>y.toLowerCase()===k);if(f!==undefined&&x[f]!==null&&x[f]!==undefined)return x[f]}return ""}
+const num=v=>Number(String(v).replace(/[^0-9,.-]/g,"").replace(",","."))||0;
+function normPlan(o){return pickArr(o).filter(x=>x&&typeof x==="object").map(x=>({name:String(gk(x,["name","bezeichnung","inspektion","leistung","arbeit","titel"])||""),km:parseInt(String(gk(x,["km","intervall_km","kilometer","km_intervall"])).replace(/[^0-9]/g,""))||0,months:parseInt(String(gk(x,["months","monate","intervall_monate","monat"])).replace(/[^0-9]/g,""))||0,scope:String(gk(x,["scope","umfang","beschreibung","arbeiten"])||""),note:String(gk(x,["note","hinweis","anmerkung","bemerkung"])||"")})).filter(x=>x.name)}
+function normMat(o){return pickArr(o).filter(x=>x&&typeof x==="object").map(x=>({name:String(gk(x,["name","bezeichnung","material","artikel","teil"])||""),qty:num(gk(x,["qty","menge","anzahl"]))||1,unit:String(gk(x,["unit","einheit"])||""),price:num(gk(x,["price","preis","ek","einkaufspreis","ek_preis"])),note:String(gk(x,["note","hinweis","anmerkung","bemerkung"])||"")})).filter(x=>x.name)}
+function vehTxt(v){return v?`${v.make} ${v.model}, Baujahr ${v.year||"?"}, Motor ${v.engine||"?"}, FIN ${v.vin||"?"}, HSN/TSN ${v.hsn||"?"}/${v.tsn||"?"}, km-Stand ${v.km||"?"}`:"unbekannt (allgemein)"}
+function scanPrompt(){return `Lies das angehängte Foto der deutschen Zulassungsbescheinigung Teil I (Fahrzeugschein) und gib NUR ein JSON-Objekt ohne Erklärung zurück:\n{"name":"Halter: Vorname und Nachname (Feld C.1.2 und C.1.1) bzw. Firmenname","addr":"Anschrift (C.1.3) in einer Zeile","plate":"Kennzeichen (A)","make":"Marke (D.1)","model":"Handelsbezeichnung (D.3), sonst Typ (D.2)","year":"Jahr der Erstzulassung (B) als vierstellige Zahl","engine":"Hubraum (P.1), Leistung in kW (P.2) und Kraftstoff (P.3)","vin":"FIN (E)","hsn":"HSN (2)","tsn":"TSN (3)"}\nLeerer String für nicht lesbare Felder. Nichts raten oder erfinden.\n(Foto des Fahrzeugscheins an diese Nachricht anhängen.)`}
+function matPrompt(v,job){return `Du bist Kfz-Meister in Deutschland. Erstelle eine Materialliste (Verbrauchsmaterial und Ersatzteile) für diese Arbeit.\nFahrzeug: ${vehTxt(v)}\nArbeit: ${job}\nGib NUR ein JSON-Array ohne Erklärung zurück. Jedes Element: {"name":string (Bezeichnung mit Spezifikation, z. B. Ölnorm/Viskosität, wenn bekannt),"qty":number,"unit":string,"price":number (geschätzter Netto-Einkaufspreis in EUR pro Einheit),"note":string (max. 12 Wörter, bei Unsicherheit "prüfen")}. Maximal 15 Positionen, keine erfundenen Teilenummern.`}
+function planPrompt(v){return `Du bist Kfz-Meister in Deutschland. Nenne den Wartungs- und Inspektionsplan nach Herstellervorgabe für dieses Fahrzeug.\nFahrzeug: ${vehTxt(v)}\nGib NUR ein JSON-Array ohne Erklärung zurück. Jedes Element: {"name":string (z. B. Ölservice, Inspektion klein, Inspektion groß, Bremsflüssigkeit, Zahnriemen oder Steuerkette, Getriebeöl, Kühlmittel, Zündkerzen, Pollenfilter, Luftfilter, Kraftstofffilter),"km":number (Intervall in km, 0 wenn nicht kilometerabhängig),"months":number (Intervall in Monaten, 0 wenn nicht zeitabhängig),"scope":string (Umfang, max. 20 Wörter),"note":string (max. 10 Wörter; bei Unsicherheit "prüfen")}. Maximal 12 Einträge. Ist die Vorgabe für genau dieses Modell nicht sicher bekannt, nenne die üblichen Intervalle des Herstellers und setze note auf "prüfen". Nichts erfinden.`}
+function specPrompt(v,q){return `Du bist Kfz-Meister in Deutschland. Beantworte auf Deutsch und knapp (max. 150 Wörter), was der Hersteller für dieses Fahrzeug vorgibt.\nFahrzeug: ${vehTxt(v)}\nFrage: ${q}\nNenne konkrete Werte (z. B. Ölnorm und Viskosität, Füllmenge, Intervall, Drehmoment). Wenn du den Wert für genau dieses Modell oder diesen Motor nicht sicher kennst, sage das ausdrücklich und nenne, wo er nachzuschlagen ist (Betriebsanleitung, Herstellerportal). Keine Werte erfinden. Kein Markdown.`}
+
+/* ---------- Detailansicht Kunde / Fahrzeug ---------- */
+let det={type:"",id:""},preC="",cf="";
+const CATS=["Kunde","Familie","Freunde"];
+const BUILD="30.11.2026 · Kategorien bei Kunden";
+const catOf=id=>(S.customers.find(x=>x.id===id)||{}).cat||"Kunde";
+const catSel=(id,cur)=>`<select id="${id}">${CATS.map(k=>`<option ${(cur||"Kunde")===k?"selected":""}>${k}</option>`).join("")}</select>`;
+function openDetail(t,id,back){det={type:t,id,back};tab=t==="c"?"customers":"vehicles";edit=null;render();scrollTo(0,0)}
+function goBack(){const b=det.back;if(b){det=b;tab=b.type==="c"?"customers":"vehicles"}else det={type:"",id:""};render();scrollTo(0,0)}
+const dv=(l,v)=>`<div><label>${l}</label><div>${v?esc(v):"–"}</div></div>`;
+function vCustDetail(){
+  const c=S.customers.find(x=>x.id===det.id);if(!c){det={type:"",id:""};return render()}
+  const vs=S.vehicles.filter(v=>v.customerId===c.id),ids=vs.map(v=>v.id);
+  const qs=S.quotes.filter(q=>q.customerId===c.id).reverse();
+  const es=(S.service||[]).filter(s=>ids.includes(s.vehicleId)).sort((a,b)=>(b.date||"").localeCompare(a.date||"")).slice(0,6);
+  $("#main").innerHTML=`<div class="card"><button class="g" id="bk">‹ Zurück</button><h2 style="margin-top:10px">${esc(c.name)} <span class="tag">${esc(c.cat||"Kunde")}</span></h2>
+  <div class="mu">${c.phone?"Telefon: "+esc(c.phone)+"<br>":""}${c.email?"E-Mail: "+esc(c.email)+"<br>":""}${c.addr?"Adresse: "+esc(c.addr):""}${!c.phone&&!c.email&&!c.addr?"Keine Kontaktdaten hinterlegt.":""}</div>
+  <div style="max-width:220px;margin:8px 0"><label>Kategorie</label>${catSel("dcat",c.cat)}</div>
+  <p><button class="b" id="dw">WhatsApp</button> <button class="g" id="de">Bearbeiten</button> <button class="g" id="dnv">+ Fahrzeug</button> <button class="g" id="dnq">+ Angebot</button></p></div>
+  <div class="card"><h2>Fahrzeuge (${vs.length})</h2>${vs.map(v=>`<div class="row" data-ov="${v.id}" style="cursor:pointer"><div><b>${esc(vLabel(v))}</b> <span class="tag">${esc(v.cat||"Kunde")}</span><div class="mu">Bj. ${esc(v.year||"–")} · ${esc(v.km||"–")} km</div></div><span>›</span></div>`).join("")||'<p class="mu">Keine Fahrzeuge.</p>'}</div>
+  <div class="card"><h2>Angebote (${qs.length})</h2>${qs.map(q=>`<div class="row"><div><b>${esc(q.no)}</b> <span class="tag">${esc(q.date)}</span><div class="mu">${esc(vLabel(S.vehicles.find(v=>v.id===q.vehicleId)))}</div></div><div class="acts"><b>${eur(calc(q).gross)}</b><button class="g" data-oq="${q.id}">Öffnen</button></div></div>`).join("")||'<p class="mu">Keine Angebote.</p>'}</div>
+  <div class="card"><h2>Letzte Servicearbeiten</h2>${es.map(s=>`<div class="row"><div><b>${esc(s.title)}</b> <span class="tag">${fd(s.date)}</span><div class="mu">${esc(vLabel(S.vehicles.find(v=>v.id===s.vehicleId)))} · ${esc(s.km||"–")} km</div></div></div>`).join("")||'<p class="mu">Noch keine Einträge.</p>'}</div>`;
+  $("#bk").onclick=goBack;
+  $("#dcat").onchange=e=>{c.cat=e.target.value;persist();render()};
+  $("#dw").onclick=()=>{wm={customerId:c.id,vehicleId:"",tpl:"insp",text:""};regen();det={type:"",id:""};tab="msg";render()};
+  $("#de").onclick=()=>{det={type:"",id:""};edit=c.id;render();scrollTo(0,0)};
+  $("#dnv").onclick=()=>{det={type:"",id:""};preC=c.id;edit=null;tab="vehicles";render()};
+  $("#dnq").onclick=()=>{draft=newDraft();draft.customerId=c.id;det={type:"",id:""};tab="quote";render()};
+  document.querySelectorAll("[data-ov]").forEach(el=>el.onclick=()=>openDetail("v",el.dataset.ov,{type:"c",id:c.id}));
+  document.querySelectorAll("[data-oq]").forEach(b=>b.onclick=()=>{draft=JSON.parse(JSON.stringify(S.quotes.find(q=>q.id===b.dataset.oq)));det={type:"",id:""};tab="quote";render()});
+}
+function vVehDetail(){
+  const v=S.vehicles.find(x=>x.id===det.id);if(!v){det={type:"",id:""};return render()}
+  const c=S.customers.find(x=>x.id===v.customerId),es=svEntries(v.id).slice(0,6),qs=S.quotes.filter(q=>q.vehicleId===v.id).reverse(),pl=(S.insp||{})[v.id];
+  $("#main").innerHTML=`<div class="card"><button class="g" id="bk">‹ Zurück</button><h2 style="margin-top:10px">${esc(vLabel(v))} <span class="tag">${esc(v.cat||"Kunde")}</span></h2>
+  <div class="grid">${dv("Kennzeichen",v.plate)}${dv("Marke",v.make)}${dv("Modell",v.model)}${dv("Baujahr",v.year)}${dv("Motor / Kraftstoff",v.engine)}${dv("km-Stand",v.km)}${dv("FIN",v.vin)}${dv("HSN",v.hsn)}${dv("TSN",v.tsn)}</div>
+  <div style="max-width:220px;margin:8px 0"><label>Kategorie</label>${catSel("dcat",v.cat)}</div>
+  <div class="row" ${c?'data-oc="'+c.id+'" style="cursor:pointer"':""}><div><label>Halter</label><b>${esc(c?c.name:"–")}</b><div class="mu">${esc(c?[c.phone,c.email].filter(Boolean).join(" · "):"")}</div></div>${c?"<span>›</span>":""}</div>
+  <p><button class="g" id="de">Bearbeiten</button> <button class="g" id="dsv">Serviceheft</button> <button class="g" id="din">Inspektion</button> <button class="g" id="dnq">+ Angebot</button> <button class="g" id="dw">WhatsApp</button></p></div>
+  <div class="card"><h2>Serviceheft (${svEntries(v.id).length})</h2>${es.map(s=>`<div class="row"><div><b>${esc(s.title)}</b> <span class="tag">${fd(s.date)}</span><div class="mu">${esc(s.km||"–")} km${s.parts?" · "+esc(s.parts):""}</div></div></div>`).join("")||'<p class="mu">Noch keine Einträge.</p>'}</div>
+  <div class="card"><h2>Inspektionsplan</h2>${pl?pl.plan.map(x=>`<div class="row"><div><b>${esc(x.name)}</b><div class="mu">${esc(insIv(x))}</div></div></div>`).join("")+'<p class="warn">Stand '+fd(pl.at)+'</p>':'<p class="mu">Noch kein Plan. Im Tab „Inspektion“ erstellen.</p>'}</div>
+  <div class="card"><h2>Angebote (${qs.length})</h2>${qs.map(q=>`<div class="row"><div><b>${esc(q.no)}</b> <span class="tag">${esc(q.date)}</span></div><div class="acts"><b>${eur(calc(q).gross)}</b><button class="g" data-oq="${q.id}">Öffnen</button></div></div>`).join("")||'<p class="mu">Keine Angebote.</p>'}</div>`;
+  $("#bk").onclick=goBack;
+  const oc=document.querySelector("[data-oc]");if(oc)oc.onclick=()=>openDetail("c",oc.dataset.oc,{type:"v",id:v.id});
+  $("#de").onclick=()=>{det={type:"",id:""};edit=v.id;render();scrollTo(0,0)};
+  $("#dcat").onchange=e=>{v.cat=e.target.value;persist();render()};
+  $("#dsv").onclick=()=>{sv.vehicleId=v.id;det={type:"",id:""};edit=null;tab="service";render()};
+  $("#din").onclick=()=>{ins.vehicleId=v.id;ins.err="";ins.sr="";ins.sq="";ins.serr="";det={type:"",id:""};tab="inspection";render()};
+  $("#dnq").onclick=()=>{draft=newDraft();draft.customerId=v.customerId;draft.vehicleId=v.id;det={type:"",id:""};tab="quote";render()};
+  $("#dw").onclick=()=>{wm={customerId:v.customerId,vehicleId:v.id,tpl:"insp",text:""};regen();det={type:"",id:""};tab="msg";render()};
+  document.querySelectorAll("[data-oq]").forEach(b=>b.onclick=()=>{draft=JSON.parse(JSON.stringify(S.quotes.find(q=>q.id===b.dataset.oq)));det={type:"",id:""};tab="quote";render()});
+}
+
+/* ---------- Logo ---------- */
+let iconKey="";
+function updateIcon(){
+  const lg=S.settings.logo&&String(S.settings.logo).startsWith("data:image/")?S.settings.logo:"";
+  const shop=S.settings.shop||"Werkstatt-Manager",key=lg.length+"|"+shop;if(key===iconKey)return;iconKey=key;
+  document.title=shop;
+  const c=document.createElement("canvas");c.width=c.height=180;const x=c.getContext("2d");
+  const done=()=>{const u=c.toDataURL("image/png");
+    ["apple-touch-icon","icon"].forEach(rel=>{let l=document.querySelector('link[rel="'+rel+'"]');if(!l){l=document.createElement("link");l.rel=rel;document.head.appendChild(l)}l.href=u})};
+  if(lg){const im=new Image();im.onload=()=>{x.fillStyle="#fff";x.fillRect(0,0,180,180);const k=Math.min(140/im.width,140/im.height),w=im.width*k,h=im.height*k;x.drawImage(im,(180-w)/2,(180-h)/2,w,h);done()};im.onerror=()=>{iconKey=""};im.src=lg}
+  else{const ini=shop.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()||"W";
+    x.fillStyle="#d9480f";x.fillRect(0,0,180,180);x.fillStyle="#fff";x.font="800 78px system-ui,sans-serif";x.textAlign="center";x.textBaseline="middle";x.fillText(ini,90,96);done()}
+}
+function mainJSON(){const c=JSON.parse(JSON.stringify(S));if(c.settings)delete c.settings.logo;return JSON.stringify(c)}
+async function saveLogo(){const l=S.settings.logo||"";try{localStorage.setItem("werkstatt_logo",l)}catch(e){}
+  if(dbX)try{await dbX.doc("app/logo").set({data:l})}catch(e){}}
+function logoHTML(){const l=S.settings.logo;
+  if(l&&String(l).startsWith("data:image/"))return `<img src="${l}" alt="" style="height:36px;max-width:120px;object-fit:contain;border-radius:6px">`;
+  const ini=(S.settings.shop||"W").split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()||"W";
+  return `<span style="width:36px;height:36px;border-radius:9px;background:var(--ac);color:var(--ac2);display:grid;place-items:center;font-weight:800;font-size:15px">${esc(ini)}</span>`}
+function logoImg(h){const l=S.settings.logo;return l&&String(l).startsWith("data:image/")?`<img src="${l}" alt="" style="max-height:${h}px;max-width:200px;display:block;margin-bottom:6px">`:""}
+
+/* ---------- Navigation ---------- */
+const TABS=[["customers","Kunden"],["vehicles","Fahrzeuge"],["service","Serviceheft"],["inspection","Inspektion"],["msg","WhatsApp"],["material","Material (KI)"],["quote","Angebot"],["saved","Gespeichert"]];
+function render(){
+  $("#shop").textContent=S.settings.shop||"Werkstatt-Manager";$("#logo").innerHTML=logoHTML();updateIcon();
+  $("#nav").innerHTML=TABS.map(([k,l])=>`<button class="${tab===k?"on":""}" data-t="${k}">${l}</button>`).join("")+`<button data-t="settings" class="${tab==="settings"?"on":""}">⚙︎</button>`;
+  $("#nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;edit=null;det={type:"",id:""};preC="";render()});
+  ({customers:vCustomers,vehicles:vVehicles,material:vMaterial,quote:vQuote,saved:vSaved,service:vService,inspection:vInspection,msg:vMsg,settings:()=>{vSettings();vVersions();loadVers().then(()=>{if(tab==="settings")vVersions()})}})[tab]();
+  const ft=document.createElement("p");ft.className="mu";ft.style.cssText="text-align:center;font-size:11px;margin-top:24px";ft.textContent="Version "+BUILD;$("#main").appendChild(ft);
+}
+const cName=id=>(S.customers.find(c=>c.id===id)||{}).name||"–";
+const vLabel=v=>v?`${v.make||""} ${v.model||""} ${v.plate?"· "+v.plate:""}`.trim():"–";
+const val=id=>document.getElementById(id).value.trim();
+function opts(list,sel,lab,empty){return `<option value="">${empty}</option>`+list.map(x=>`<option value="${x.id}" ${x.id===sel?"selected":""}>${esc(lab(x))}</option>`).join("")}
+
+/* ---------- Kunden ---------- */
+function vCustomers(){if(det.type==="c")return vCustDetail();
+  const c=S.customers.find(x=>x.id===edit)||{};
+  $("#main").innerHTML=`<div class="card"><h2>${edit?"Kunde bearbeiten":"Neuer Kunde"}</h2>
+  <div class="grid"><div><label>Name *</label><input id="n" value="${esc(c.name)}"></div>
+  <div><label>Telefon</label><input id="p" value="${esc(c.phone)}"></div>
+  <div><label>E-Mail</label><input id="e" value="${esc(c.email)}"></div>
+  <div><label>Adresse</label><input id="a" value="${esc(c.addr)}"></div>
+  <div><label>Kategorie</label>${catSel("ccat",c.cat)}</div></div>
+  <p><button class="b" id="s">${edit?"Speichern":"Anlegen"}</button> ${edit?'<button class="g" id="x">Abbrechen</button>':""}</p></div>
+  <div class="card"><h2>Kunden (${S.customers.length})</h2><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${["",...CATS].map(k=>`<button class="g" data-cf="${k}" style="${cf===k?"background:var(--ac);color:var(--ac2);border-color:var(--ac)":""}">${k||"Alle"}</button>`).join("")}</div>${S.customers.filter(c=>!cf||(c.cat||"Kunde")===cf).map(c=>`<div class="row"><div data-oc="${c.id}" style="cursor:pointer;flex:1"><b>${esc(c.name)}</b> <span style="color:var(--ac)">›</span> <span class="tag">${esc(c.cat||"Kunde")}</span><div class="mu">${esc(c.phone)} ${esc(c.email)}<br>${S.vehicles.filter(v=>v.customerId===c.id).length} Fahrzeug(e)</div></div>
+  <div class="acts"><button class="g" data-wc="${c.id}">WhatsApp</button><button class="g" data-e="${c.id}">Bearbeiten</button><button class="g" data-d="${c.id}">Löschen</button></div></div>`).join("")||'<p class="mu">Noch keine Kunden.</p>'}</div>`;
+  $("#s").onclick=()=>{const name=val("n");if(!name)return;const o={name,phone:val("p"),email:val("e"),addr:val("a"),cat:val("ccat")};
+    if(edit)Object.assign(S.customers.find(x=>x.id===edit),o);else S.customers.push({id:uid(),...o});edit=null;persist();render()};
+  if(edit)$("#x").onclick=()=>{edit=null;render()};
+  document.querySelectorAll("[data-oc]").forEach(el=>el.onclick=()=>openDetail("c",el.dataset.oc));
+  document.querySelectorAll("[data-cf]").forEach(b=>b.onclick=()=>{cf=b.dataset.cf;render()});
+  document.querySelectorAll("[data-wc]").forEach(b=>b.onclick=()=>{wm={customerId:b.dataset.wc,vehicleId:"",tpl:"insp",text:""};regen();tab="msg";render()});
+  bindED(S.customers,id=>{const ids=S.vehicles.filter(v=>v.customerId===id).map(v=>v.id);S.service=(S.service||[]).filter(s=>!ids.includes(s.vehicleId));S.vehicles=S.vehicles.filter(v=>v.customerId!==id)});
+}
+function bindED(list,onDel){
+  document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{edit=b.dataset.e;render();scrollTo(0,0)});
+  document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{if(!b.dataset.arm){const t=b.textContent;b.dataset.arm=1;b.textContent="Sicher?";b.style.color="var(--ac)";setTimeout(()=>{if(b.isConnected){delete b.dataset.arm;b.textContent=t;b.style.color=""}},4000);return}const id=b.dataset.d;const i=list.findIndex(x=>x.id===id);list.splice(i,1);onDel&&onDel(id);persist();render()});
+}
+
+/* ---------- Fahrzeuge ---------- */
+let vf="";
+function vVehicles(){if(det.type==="v")return vVehDetail();
+  const v=S.vehicles.find(x=>x.id===edit)||{};
+  $("#main").innerHTML=`${edit?"":scanCard()}<div class="card"><h2>${edit?"Fahrzeug bearbeiten":"Neues Fahrzeug"}</h2>
+  <div class="grid"><div><label>Kunde *</label><select id="c">${opts(S.customers,v.customerId||(edit?"":preC),c=>c.name,"– wählen –")}</select></div>
+  <div><label>Kategorie</label><select id="cat">${["Kunde","Familie","Freunde"].map(k=>`<option ${(v.cat||(edit?"":catOf(preC))||"Kunde")===k?"selected":""}>${k}</option>`).join("")}</select></div>
+  <div><label>Kennzeichen</label><input id="pl" value="${esc(v.plate)}"></div>
+  <div><label>Marke</label><input id="mk" value="${esc(v.make)}"></div>
+  <div><label>Modell</label><input id="md" value="${esc(v.model)}"></div>
+  <div><label>Baujahr</label><input id="yr" type="number" value="${esc(v.year)}"></div>
+  <div><label>Motor / Kraftstoff</label><input id="en" placeholder="z. B. 2.0 TDI 110 kW" value="${esc(v.engine)}"></div>
+  <div><label>FIN</label><input id="vin" value="${esc(v.vin)}"></div>
+  <div><label>HSN (Feld 2)</label><input id="hsn" value="${esc(v.hsn)}"></div><div><label>TSN (Feld 3)</label><input id="tsn" value="${esc(v.tsn)}"></div>
+  <div><label>km-Stand</label><input id="km" type="number" value="${esc(v.km)}"></div></div>
+  <p><button class="b" id="s">${edit?"Speichern":"Anlegen"}</button> ${edit?'<button class="g" id="x">Abbrechen</button>':""}</p>
+  ${S.customers.length?"":'<p class="warn">Lege zuerst einen Kunden an.</p>'}</div>
+  <div class="card"><h2>Fahrzeuge (${S.vehicles.length})</h2><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${["","Kunde","Familie","Freunde"].map(k=>`<button class="g" data-vf="${k}" style="${vf===k?"background:var(--ac);color:var(--ac2);border-color:var(--ac)":""}">${k||"Alle"}</button>`).join("")}</div>${S.vehicles.filter(v=>!vf||(v.cat||"Kunde")===vf).map(v=>`<div class="row"><div data-ov="${v.id}" style="cursor:pointer;flex:1"><b>${esc(vLabel(v))}</b> <span style="color:var(--ac)">›</span> <span class="tag">${esc(v.cat||"Kunde")}</span><div class="mu">${esc(cName(v.customerId))} · Bj. ${esc(v.year||"–")} · ${esc(v.engine||"")} · ${esc(v.km||"–")} km</div></div>
+  <div class="acts"><button class="g" data-e="${v.id}">Bearbeiten</button><button class="g" data-d="${v.id}">Löschen</button></div></div>`).join("")||'<p class="mu">Noch keine Fahrzeuge.</p>'}</div>`;
+  $("#c").onchange=e=>{if(!edit)$("#cat").value=catOf(e.target.value)};
+  $("#s").onclick=()=>{const customerId=val("c");if(!customerId)return alert("Bitte Kunde wählen.");
+    preC="";const o={customerId,cat:val("cat"),plate:val("pl"),make:val("mk"),model:val("md"),year:val("yr"),engine:val("en"),vin:val("vin"),hsn:val("hsn"),tsn:val("tsn"),km:val("km")};
+    if(edit)Object.assign(S.vehicles.find(x=>x.id===edit),o);else S.vehicles.push({id:uid(),...o});edit=null;persist();render()};
+  if(edit)$("#x").onclick=()=>{edit=null;render()};
+  document.querySelectorAll("[data-ov]").forEach(el=>el.onclick=()=>openDetail("v",el.dataset.ov));
+  document.querySelectorAll("[data-vf]").forEach(b=>b.onclick=()=>{vf=b.dataset.vf;render()});
+  bindED(S.vehicles,id=>{S.service=(S.service||[]).filter(s=>s.vehicleId!==id)});if(!edit)bindScan();
+}
+
+/* ---------- Inspektion nach Herstellervorgabe ---------- */
+let ins={q:"",cat:"",vehicleId:"",busy:false,err:"",sel:{},sq:"",sr:"",sbusy:false,serr:""};
+const insList=()=>S.vehicles.filter(v=>(!ins.cat||(v.cat||"Kunde")===ins.cat)&&(!ins.q||[vLabel(v),cName(v.customerId),v.vin,v.model].join(" ").toLowerCase().includes(ins.q.toLowerCase())));
+const insLab=x=>vLabel(x)+" – "+cName(x.customerId);
+const insIv=x=>[x.km>0?"alle "+Number(x.km).toLocaleString("de-DE")+" km":"",x.months>0?"alle "+x.months+" Monate":""].filter(Boolean).join(" bzw. ")||"nach Bedarf";
+function vInspection(){
+  S.insp=S.insp||{};
+  const v=S.vehicles.find(x=>x.id===ins.vehicleId),pl=v&&S.insp[v.id],kmNow=v?Number(v.km)||0:0;
+  let h=`<div class="card"><h2>Inspektion</h2><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${["","Kunde","Familie","Freunde"].map(k=>`<button class="g" data-ic="${k}" style="${ins.cat===k?"background:var(--ac);color:var(--ac2);border-color:var(--ac)":""}">${k||"Alle"}</button>`).join("")}</div>
+  <div class="grid"><div><label>Suche (Kennzeichen, Marke, Kunde)</label><input id="iq" value="${esc(ins.q)}"></div>
+  <div><label id="ivl">Fahrzeug (${insList().length})</label><select id="iv">${opts(insList(),ins.vehicleId,insLab,"– Fahrzeug wählen –")}</select></div></div></div>`;
+  if(v){
+    h+=`<div class="card"><h2>${esc(vLabel(v))}</h2><div class="mu">${esc(cName(v.customerId))} · Bj. ${esc(v.year||"–")} · ${esc(v.engine||"Motor unbekannt")} · ${esc(v.km||"–")} km</div>
+    ${!v.engine&&!v.hsn?'<p class="warn">Tipp: Motor oder HSN/TSN beim Fahrzeug eintragen, dann ist der Plan genauer.</p>':""}
+    <p><button class="b" id="ip" style="${sample?"":"display:none"}" ${ins.busy?"disabled":""}>${ins.busy?"Recherchiere …":pl?"Plan neu recherchieren":"Herstellervorgaben recherchieren"}</button></p>
+    ${sample?"":chatBlock("ci","Ohne API-Schlüssel: Plan über den Claude-Chat",CHAT_HINT)}${ins.err?`<p class="warn">${esc(ins.err)}</p>`:""}</div>`;
+    h+=`<div class="card"><h2>Herstellervorgaben suchen</h2>
+    <label>Was suchst du? (z. B. Ölspezifikation, Füllmengen, Zahnriemen-Intervall, Anzugsmoment Radschrauben)</label>
+    <div style="display:flex;gap:8px"><input id="sq" value="${esc(ins.sq)}"><button class="b" id="sgo" style="flex:none" ${ins.sbusy?"disabled":""}>${ins.sbusy?"Suche …":sample?"Suchen":"Anfrage kopieren"}</button></div>
+    ${sample?"":'<textarea id="spt" rows="3" placeholder="Antwort von Claude hier einfügen" style="margin-top:8px"></textarea><p><button class="g" id="spg">Antwort übernehmen</button></p>'}
+    ${ins.serr?`<p class="warn">${esc(ins.serr)}</p>`:""}
+    ${ins.sr?`<div id="sres" style="white-space:pre-wrap;margin-top:10px;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg)"></div>${ins.sbusy?"":'<p><button class="g" id="snote">Als Notiz ins Serviceheft</button></p>'}`:""}
+    <p class="warn">KI-Auskunft ohne direkten Zugriff auf Herstellerdatenbanken. Werte bitte mit Betriebsanleitung oder Herstellerportal abgleichen.</p></div>`;
+    if(pl)h+=`<div class="card"><h2>Inspektionen laut Hersteller</h2>
+    ${pl.plan.map((x,i)=>{const nx=x.km>0&&kmNow?(Math.floor(kmNow/x.km)+1)*x.km:0;
+      return `<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--bd);color:var(--tx);font-size:15px"><input type="checkbox" style="width:auto;margin-top:4px" data-isel="${i}" ${ins.sel[v.id+":"+i]?"checked":""}><div><b>${esc(x.name)}</b><div class="mu">${esc(insIv(x))}</div>${x.scope?`<div class="mu">${esc(x.scope)}</div>`:""}${nx?`<div class="mu">Nächste bei ca. ${nx.toLocaleString("de-DE")} km</div>`:""}${x.note?`<span class="tag">${esc(x.note)}</span>`:""}</div></label>`}).join("")}
+    <p><button class="b" id="ito">Auswahl ins Serviceheft</button> <button class="g" id="imat">Material für Auswahl recherchieren</button></p>
+    <p class="warn">KI-Angaben, Stand ${fd(pl.at)}. Verbindlich sind der Wartungsplan des Herstellers und das Serviceheft des Fahrzeugs – bitte vor der Arbeit abgleichen.</p></div>`;
+  }
+  $("#main").innerHTML=h;
+  document.querySelectorAll("[data-ic]").forEach(b=>b.onclick=()=>{ins.cat=b.dataset.ic;render()});
+  $("#iq").oninput=e=>{ins.q=e.target.value;const l=insList();$("#iv").innerHTML=opts(l,ins.vehicleId,insLab,"– Fahrzeug wählen –");$("#ivl").textContent="Fahrzeug ("+l.length+")"};
+  $("#iv").onchange=e=>{ins.vehicleId=e.target.value;ins.err="";ins.sr="";ins.sq="";ins.serr="";render()};
+  if(!v)return;
+  const ci=$("#cic");if(ci){ci.onclick=()=>copyTxt(planPrompt(v));$("#cig").onclick=()=>{const o=parsePaste($("#cit").value);
+    let plan=normPlan(o);if(!plan.length)plan=planFromText($("#cit").value);
+    if(!plan.length){ins.err="Antwort nicht erkannt ("+(o===null?"kein JSON gefunden":"keine Einträge gefunden")+"). Eingefügt beginnt mit: „"+$("#cit").value.trim().slice(0,100)+"“";render();return}
+    ins.err="";S.insp[v.id]={at:new Date().toISOString().slice(0,10),plan};persist();render()}}
+  const ip=$("#ip");
+  ip.onclick=async()=>{if(!sample)return;ins.busy=true;ins.err="";render();
+    try{const r=await sample.json(`Du bist Kfz-Meister in Deutschland. Nenne den Wartungs- und Inspektionsplan nach Herstellervorgabe für dieses Fahrzeug.
+Fahrzeug: ${v.make} ${v.model}, Baujahr ${v.year||"?"}, Motor ${v.engine||"?"}, FIN ${v.vin||"?"}, HSN/TSN ${v.hsn||"?"}/${v.tsn||"?"}, km-Stand ${v.km||"?"}
+Gib NUR ein JSON-Array zurück, ohne Markdown. Jedes Element: {"name":string (z. B. Ölservice, Inspektion klein, Inspektion groß, Bremsflüssigkeit, Zahnriemen oder Steuerkette, Getriebeöl, Kühlmittel, Zündkerzen, Pollenfilter, Luftfilter, Kraftstofffilter),"km":number (Intervall in km, 0 wenn nicht kilometerabhängig),"months":number (Intervall in Monaten, 0 wenn nicht zeitabhängig),"scope":string (Umfang, max. 20 Wörter),"note":string (max. 10 Wörter; bei Unsicherheit "prüfen")}. Maximal 12 Einträge. Ist die Vorgabe für genau dieses Modell nicht sicher bekannt, nenne die üblichen Intervalle des Herstellers und setze note auf "prüfen". Nichts erfinden.`);
+      const plan=(Array.isArray(r)?r:[]).filter(x=>x&&x.name).map(x=>({name:String(x.name),km:Number(x.km)||0,months:Number(x.months)||0,scope:String(x.scope||""),note:String(x.note||"")}));
+      if(!plan.length)ins.err="Kein Plan erhalten.";else{S.insp[v.id]={at:new Date().toISOString().slice(0,10),plan};Object.keys(ins.sel).forEach(k=>{if(k.startsWith(v.id+":"))delete ins.sel[k]});persist()}
+    }catch(e){ins.err=e.code==="not_granted"?"Zugriff auf KI nicht erlaubt.":"Recherche fehlgeschlagen. Bitte erneut versuchen."}
+    ins.busy=false;render()};
+  const sres=$("#sres");if(sres)sres.textContent=ins.sr;
+  const runS=async()=>{const q=ins.sq.trim();if(!q||!sample||ins.sbusy)return;
+    ins.sbusy=true;ins.serr="";ins.sr="";render();
+    try{await sample(`Du bist Kfz-Meister in Deutschland. Beantworte auf Deutsch und knapp (max. 150 Wörter), was der Hersteller für dieses Fahrzeug vorgibt.
+Fahrzeug: ${v.make} ${v.model}, Baujahr ${v.year||"?"}, Motor ${v.engine||"?"}, FIN ${v.vin||"?"}, HSN/TSN ${v.hsn||"?"}/${v.tsn||"?"}
+Frage: ${q}
+Nenne konkrete Werte (z. B. Ölnorm und Viskosität, Füllmenge, Intervall, Drehmoment). Wenn du den Wert für genau dieses Modell oder diesen Motor nicht sicher kennst, sage das ausdrücklich und nenne, wo er nachzuschlagen ist (Betriebsanleitung, Herstellerportal). Keine Werte erfinden. Kein Markdown.`,
+      {onText:({text})=>{ins.sr=text;const el=$("#sres");if(el)el.textContent=text;else render()}});
+    }catch(e){ins.serr=e.code==="not_granted"?"Zugriff auf KI nicht erlaubt.":"Suche fehlgeschlagen. Bitte erneut versuchen.";if(e.text&&!ins.sr)ins.sr=e.text}
+    ins.sbusy=false;render()};
+  $("#sq").oninput=e=>{ins.sq=e.target.value};
+  $("#sq").onkeydown=e=>{if(e.key==="Enter")runS()};
+  $("#sgo").onclick=sample?runS:()=>{if(!ins.sq.trim())return alert("Bitte zuerst die Frage eintragen.");copyTxt(specPrompt(v,ins.sq.trim()))};
+  const spg=$("#spg");if(spg)spg.onclick=()=>{const t=$("#spt").value.trim();if(!t)return;ins.sr=t;render()};
+  const sn=$("#snote");if(sn)sn.onclick=()=>{S.service=S.service||[];
+    S.service.push({id:uid(),vehicleId:v.id,date:new Date().toISOString().slice(0,10),km:v.km||"",title:"Herstellervorgabe: "+ins.sq,details:ins.sr,parts:"",mech:"",next:""});
+    sv.vehicleId=v.id;persist();alert("Notiz im Serviceheft gespeichert.")};
+  if(!pl)return;
+  document.querySelectorAll("[data-isel]").forEach(c=>c.onchange=()=>{ins.sel[v.id+":"+c.dataset.isel]=c.checked});
+  const picks=()=>pl.plan.filter((x,i)=>ins.sel[v.id+":"+i]);
+  $("#ito").onclick=()=>{const p=picks();if(!p.length)return alert("Bitte Inspektionen auswählen.");
+    S.service=S.service||[];
+    S.service.push({id:uid(),vehicleId:v.id,date:new Date().toISOString().slice(0,10),km:v.km||"",title:p.map(x=>x.name).join(" + "),details:p.map(x=>x.scope).filter(Boolean).join("; "),parts:"",mech:"",next:""});
+    Object.keys(ins.sel).forEach(k=>{if(k.startsWith(v.id+":"))delete ins.sel[k]});
+    sv.vehicleId=v.id;persist();tab="service";edit=null;render()};
+  $("#imat").onclick=()=>{const p=picks();if(!p.length)return alert("Bitte Inspektionen auswählen.");
+    mat.vehicleId=v.id;mat.job=p.map(x=>x.name+(x.scope?" ("+x.scope+")":"")).join("; ");ai.items=[];ai.err="";tab="material";render()};
+}
+
+/* ---------- Serviceheft ---------- */
+let sv={vehicleId:""};
+const fd=d=>d?String(d).split("-").reverse().join("."):"";
+const svEntries=vid=>(S.service||[]).filter(s=>s.vehicleId===vid).sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+function protoBody(v){
+  const c=S.customers.find(x=>x.id===v.customerId)||{},es=svEntries(v.id).reverse();
+  const td="border:1px solid #999;padding:5px;vertical-align:top;font-size:13px;white-space:pre-wrap;text-align:left";
+  return `${logoImg(50)}<h2 style="margin:0">${esc(S.settings.shop)}</h2><h3 style="margin:4px 0 12px">Service-Protokoll</h3>
+  <table style="border-collapse:collapse;width:100%;margin-bottom:12px"><tr><td style="${td}"><b>Fahrzeug</b>\n${esc(vLabel(v))}\nBaujahr ${esc(v.year||"–")} · ${esc(v.engine||"")}</td><td style="${td}"><b>FIN</b>\n${esc(v.vin||"–")}\nHSN/TSN ${esc(v.hsn||"–")}/${esc(v.tsn||"–")}</td><td style="${td}"><b>Halter</b>\n${esc(c.name||"–")}\n${esc(c.addr||"")}</td></tr></table>
+  <table style="border-collapse:collapse;width:100%"><tr><th style="${td};width:80px">Datum</th><th style="${td};width:70px">km</th><th style="${td}">Leistung</th><th style="${td};width:90px">Monteur</th></tr>
+  ${es.map(s=>`<tr><td style="${td}">${fd(s.date)}</td><td style="${td}">${esc(s.km)}</td><td style="${td}"><b>${esc(s.title)}</b>${s.details?"\n"+esc(s.details):""}${s.parts?"\n<i>Material: "+esc(s.parts)+"</i>":""}${s.next?"\nNächster Service: "+esc(s.next):""}</td><td style="${td}">${esc(s.mech)}</td></tr>`).join("")||`<tr><td style="${td}" colspan="4">Keine Einträge.</td></tr>`}</table>
+  <p style="font-size:12px;margin-top:30px">Erstellt am ${fd(new Date().toISOString().slice(0,10))} · Unterschrift: ____________________</p>`}
+function vService(){
+  const v=S.vehicles.find(x=>x.id===sv.vehicleId),e=(S.service||[]).find(x=>x.id===edit)||{};
+  let h=`<div class="card noprint"><h2>Serviceheft</h2><label>Fahrzeug</label><select id="sv">${opts(S.vehicles,sv.vehicleId,x=>vLabel(x)+" – "+cName(x.customerId),"– Fahrzeug wählen –")}</select></div>`;
+  if(v){const es=svEntries(v.id);
+    h+=`<div class="card noprint"><h2>${edit?"Eintrag bearbeiten":"Neuer Eintrag"}</h2><div class="grid">
+    <div><label>Datum</label><input id="sd" type="date" value="${esc(e.date||new Date().toISOString().slice(0,10))}"></div>
+    <div><label>km-Stand</label><input id="sk" type="number" value="${esc(e.km??v.km)}"></div>
+    <div><label>Monteur</label><input id="sm" value="${esc(e.mech)}"></div>
+    <div style="grid-column:1/-1"><label>Leistung *</label><input id="st" placeholder="z. B. Ölservice, Bremsen vorne erneuert" value="${esc(e.title)}"></div>
+    <div style="grid-column:1/-1"><label>Ausgeführte Arbeiten</label><textarea id="sdt" rows="2">${esc(e.details)}</textarea></div>
+    <div style="grid-column:1/-1"><label>Verwendetes Material</label><input id="sp" placeholder="z. B. 5 l Motoröl 5W-30, Ölfilter" value="${esc(e.parts)}"></div>
+    <div style="grid-column:1/-1"><label>Nächster Service (Datum / km)</label><input id="sn" value="${esc(e.next)}"></div></div>
+    <p><button class="b" id="ss">${edit?"Speichern":"Eintrag anlegen"}</button> ${edit?'<button class="g" id="sx">Abbrechen</button>':""}</p></div>
+    <div class="card noprint"><h2>Einträge (${es.length})</h2>${es.map(s=>`<div class="row"><div><b>${esc(s.title)}</b> <span class="tag">${fd(s.date)}</span><div class="mu">${esc(s.km)} km${s.parts?" · "+esc(s.parts):""}</div></div><div class="acts"><button class="g" data-e="${s.id}">Bearbeiten</button><button class="g" data-d="${s.id}">✕</button></div></div>`).join("")||'<p class="mu">Noch keine Einträge.</p>'}</div>
+    <div class="card noprint"><button class="b" id="sp2">Protokoll drucken</button> <button class="g" id="sdl">Als Datei speichern</button>
+    <p class="warn">Falls der Druck direkt nicht startet: „Als Datei speichern“, die Datei öffnen und von dort drucken.</p></div>
+    <div class="card" id="proto" style="background:#fff;color:#000">${protoBody(v)}</div>`}
+  $("#main").innerHTML=h;
+  $("#sv").onchange=x=>{sv.vehicleId=x.target.value;edit=null;render()};
+  if(!v)return;
+  $("#ss").onclick=()=>{const o={vehicleId:v.id,date:val("sd"),km:val("sk"),title:val("st"),details:val("sdt"),parts:val("sp"),mech:val("sm"),next:val("sn")};
+    if(!o.title)return alert("Bitte Leistung eintragen.");S.service=S.service||[];
+    if(edit)Object.assign(S.service.find(x=>x.id===edit),o);else S.service.push({id:uid(),...o});
+    if(Number(o.km)>Number(v.km||0))v.km=o.km;edit=null;persist();render()};
+  if(edit)$("#sx").onclick=()=>{edit=null;render()};
+  bindED(S.service);
+  $("#sp2").onclick=()=>{try{window.print()}catch(x){alert("Drucken nicht möglich – bitte als Datei speichern.")}};
+  $("#sdl").onclick=async()=>{const d=await claude.use("downloads");if(!d)return alert("Speichern nicht verfügbar.");
+    const doc=`<!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>Service-Protokoll</title><body style="font:14px sans-serif;max-width:760px;margin:30px auto;color:#000">${protoBody(v)}</body></html>`;
+    try{await d.save({filename:`Serviceheft-${(v.plate||v.model||"Fahrzeug").replace(/[^A-Za-z0-9ÄÖÜäöüß-]+/g,"_")}.html`,data:doc})}catch(x){}};
+}
+
+/* ---------- Fahrzeugschein-Scan ---------- */
+let sc={busy:false,err:"",data:null};
+function scanCard(){const d=sc.data;
+  const f=(id,l,k)=>`<div><label>${l}</label><input id="s_${id}" value="${esc(d[k])}"></div>`;
+  return `<div class="card"><h2>📷 Fahrzeugschein scannen</h2>
+  ${sample?`<input type="file" id="fs" accept="image/*"><p class="mu">Foto der Zulassungsbescheinigung Teil I (Vorderseite), gut ausgeleuchtet und gerade.</p>`:`<input type="file" id="fs" style="display:none">${chatBlock("cs","Ohne API-Schlüssel: Scan über den Claude-Chat",CHAT_HINT+" Im Chat hängst du das Foto des Fahrzeugscheins an.")}`}
+  ${sc.busy?'<p class="mu">Lese Daten …</p>':""}${sc.err?`<p class="warn">${esc(sc.err)}</p>`:""}
+  ${d?`<h2 style="margin-top:12px">Erkannte Daten prüfen</h2><div class="grid">${f("name","Halter","name")}${f("addr","Anschrift","addr")}${f("plate","Kennzeichen","plate")}${f("make","Marke","make")}${f("model","Modell","model")}${f("year","Erstzulassung (Jahr)","year")}${f("engine","Motor / Kraftstoff","engine")}${f("vin","FIN","vin")}${f("hsn","HSN","hsn")}${f("tsn","TSN","tsn")}</div>
+  <p><button class="b" id="sok">Kunde &amp; Fahrzeug anlegen</button> <button class="g" id="sno">Verwerfen</button></p>
+  <p class="warn">Bitte Werte mit dem Fahrzeugschein abgleichen. Bestehende Kunden (gleicher Name) und Fahrzeuge (gleiche FIN oder gleiches Kennzeichen) werden aktualisiert statt doppelt angelegt.</p>`:""}</div>`}
+async function loadImg(file){try{return await createImageBitmap(file)}catch(e){return await new Promise((res,rej)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=u})}}
+async function shrink(file){const b=await loadImg(file);const k=Math.min(1,1800/Math.max(b.width,b.height));const c=document.createElement("canvas");c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext("2d").drawImage(b,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,"image/jpeg",.88))}
+function bindScan(){
+  const fs=$("#fs");if(!fs)return;
+  const cs=$("#csc");if(cs){cs.onclick=()=>copyTxt(scanPrompt());$("#csg").onclick=()=>{const o=parsePaste($("#cst").value);if(!o||Array.isArray(o)||typeof o!=="object"){sc.err="Antwort nicht erkannt – bitte nur das JSON einfügen.";render();return}sc.err="";sc.data=o;render()}}
+  fs.onchange=async()=>{const file=fs.files[0];if(!file)return;if(!sample){sc.err="Bitte zuerst den API-Schlüssel unter ⚙︎ eintragen.";render();return}sc.busy=true;sc.err="";sc.data=null;render();
+    try{const lim=await sample.limits();if(!lim||!lim.images)throw{code:"noimg"};
+      const img=await shrink(file);
+      const r=await sample.json(`Das Bild zeigt eine deutsche Zulassungsbescheinigung Teil I (Fahrzeugschein). Lies die Felder ab und gib NUR ein JSON-Objekt ohne Markdown zurück:
+{"name":"Halter: Vorname und Nachname (Feld C.1.2 und C.1.1) bzw. Firmenname","addr":"Anschrift (C.1.3) in einer Zeile","plate":"Kennzeichen (A)","make":"Marke (D.1)","model":"Handelsbezeichnung (D.3), sonst Typ (D.2)","year":"Jahr der Erstzulassung (B) als vierstellige Zahl","engine":"Hubraum (P.1), Leistung in kW (P.2) und Kraftstoff (P.3), z. B. 1968 cm³, 110 kW, Diesel","vin":"Fahrzeug-Identifizierungsnummer (E)","hsn":"Herstellerschlüsselnummer (2)","tsn":"Typschlüsselnummer (3)"}
+Leerer String für nicht lesbare Felder. Nichts raten oder erfinden.`,{images:img});
+      sc.data=r&&typeof r==="object"?r:null;if(!sc.data)sc.err="Keine Daten erkannt.";
+    }catch(e){sc.err=e.code==="not_granted"?"API-Schlüssel fehlt oder ist ungültig – bitte unter ⚙︎ prüfen.":e.code==="rate_limited"?"Zu viele Anfragen oder Guthaben aufgebraucht – bitte später erneut versuchen.":e.code==="network"?"Keine Verbindung zu Anthropic – bitte Internet prüfen.":e.code==="invalid_json"?"Die Antwort war nicht lesbar – bitte ein schärferes Foto versuchen.":e.code==="error"?"Fehler der KI-Schnittstelle: "+String(e.message).slice(0,160):"Das Foto konnte nicht geladen werden – bitte erneut versuchen."}
+    sc.busy=false;render()};
+  const ok=$("#sok");if(!ok)return;
+  $("#sno").onclick=()=>{sc.data=null;render()};
+  ok.onclick=()=>{const g=k=>document.getElementById("s_"+k).value.trim();
+    if(!g("name"))return alert("Bitte Halter eintragen.");
+    let c=S.customers.find(x=>x.name.toLowerCase()===g("name").toLowerCase());
+    if(c){if(g("addr"))c.addr=g("addr")}else{c={id:uid(),name:g("name"),phone:"",email:"",addr:g("addr")};S.customers.push(c)}
+    const o={customerId:c.id,plate:g("plate"),make:g("make"),model:g("model"),year:g("year"),engine:g("engine"),vin:g("vin"),hsn:g("hsn"),tsn:g("tsn")};
+    const ex=S.vehicles.find(v=>(o.vin&&v.vin===o.vin)||(o.plate&&v.plate===o.plate));
+    if(ex)Object.assign(ex,o);else S.vehicles.push({id:uid(),km:"",...o});
+    sc.data=null;persist();render();alert("Kunde und Fahrzeug gespeichert.")};
+}
+
+/* ---------- Material per KI ---------- */
+let mat={vehicleId:"",job:""};
+function vMaterial(){
+  $("#main").innerHTML=`<div class="card"><h2>Verbrauchsmaterial recherchieren</h2>
+  <div class="grid"><div><label>Fahrzeug</label><select id="v">${opts(S.vehicles,mat.vehicleId,vLabel,"– ohne Fahrzeug –")}</select></div>
+  <div style="grid-column:1/-1"><label>Arbeit / Auftrag</label><textarea id="j" rows="2" placeholder="z. B. Ölservice mit Ölfilter und Luftfilter, Bremsbeläge vorne">${esc(mat.job)}</textarea></div></div>
+  <p><button class="b" id="go" style="${sample?"":"display:none"}" ${ai.busy?"disabled":""}>${ai.busy?"Recherchiere …":"Material recherchieren"}</button></p>
+  ${sample?"":chatBlock("cm","Ohne API-Schlüssel: Recherche über den Claude-Chat",CHAT_HINT)}
+  ${ai.err?`<p class="warn">${esc(ai.err)}</p>`:""}</div>
+  ${ai.items.length?`<div class="card"><h2>Vorschläge</h2><div class="tbl"><table><tr><th></th><th>Material</th><th>Menge</th><th>ca. €/Einheit</th></tr>
+  ${ai.items.map((x,i)=>`<tr><td><input type="checkbox" data-i="${i}" ${x.on?"checked":""} style="width:auto"></td><td><b>${esc(x.name)}</b><div class="mu">${esc(x.note)}</div></td><td>${esc(x.qty)} ${esc(x.unit)}</td><td>${esc(x.price)}</td></tr>`).join("")}</table></div>
+  <p><button class="b" id="add">Auswahl ins Angebot übernehmen</button></p>
+  <p class="warn">KI-Schätzungen: Spezifikationen, Teilenummern und Preise vor dem Bestellen mit Katalog (z. B. TecDoc) und Lieferant prüfen.</p></div>`:""}`;
+  const keep=()=>{mat.vehicleId=$("#v").value;mat.job=$("#j").value};
+  $("#v").onchange=keep;$("#j").oninput=keep;
+  const cm=$("#cmc");if(cm){cm.onclick=()=>{keep();if(!mat.job.trim())return alert("Bitte zuerst die Arbeit beschreiben.");copyTxt(matPrompt(S.vehicles.find(x=>x.id===mat.vehicleId),mat.job))};
+    $("#cmg").onclick=()=>{keep();const o=parsePaste($("#cmt").value),items=normMat(o);if(!items.length){ai.err="Antwort nicht erkannt ("+(o===null?"kein JSON gefunden":"keine Einträge gefunden")+"). Eingefügt beginnt mit: „"+$("#cmt").value.trim().slice(0,100)+"“";render();return}ai.err="";ai.items=items.map(x=>({...x,on:true}));render()}}
+  $("#go").onclick=async()=>{keep();if(!mat.job.trim()||!sample)return;
+    const v=S.vehicles.find(x=>x.id===mat.vehicleId);
+    ai.busy=true;ai.err="";render();
+    try{
+      const r=await sample.json(`Du bist Kfz-Meister in Deutschland. Erstelle eine Materialliste (Verbrauchsmaterial und Ersatzteile) für diese Arbeit.
+Fahrzeug: ${v?`${v.make} ${v.model}, Baujahr ${v.year||"?"}, Motor ${v.engine||"?"}, FIN ${v.vin||"?"}, HSN/TSN ${v.hsn||"?"}/${v.tsn||"?"}`:"unbekannt (allgemein)"}
+Arbeit: ${mat.job}
+Gib NUR ein JSON-Array zurück, ohne Markdown. Jedes Element: {"name":string (Bezeichnung mit Spezifikation, z. B. Ölnorm/Viskosität, wenn bekannt),"qty":number,"unit":string,"price":number (geschätzter Netto-Einkaufspreis in EUR pro Einheit),"note":string (kurzer Hinweis, max. 12 Wörter; bei Unsicherheit „prüfen“)}. Maximal 15 Positionen, keine erfundenen Teilenummern.`);
+      ai.items=(Array.isArray(r)?r:[]).map(x=>({...x,on:true}));
+      if(!ai.items.length)ai.err="Keine Vorschläge erhalten.";
+    }catch(e){ai.err=e.code==="not_granted"?"Zugriff auf KI nicht erlaubt.":"Recherche fehlgeschlagen. Bitte erneut versuchen."}
+    ai.busy=false;render();};
+  document.querySelectorAll("[data-i]").forEach(c=>c.onchange=()=>{ai.items[c.dataset.i].on=c.checked});
+  const add=$("#add");if(add)add.onclick=()=>{
+    ai.items.filter(x=>x.on).forEach(x=>draft.items.push({desc:x.name,qty:Number(x.qty)||1,price:Number(x.price)||0}));
+    if(mat.vehicleId){draft.vehicleId=mat.vehicleId;const v=S.vehicles.find(z=>z.id===mat.vehicleId);if(v)draft.customerId=v.customerId}
+    tab="quote";render()};
+}
+
+/* ---------- Angebot ---------- */
+function calc(q){const mat=q.items.reduce((s,i)=>s+(Number(i.qty)||0)*(Number(i.price)||0),0);const lab=(Number(q.hours)||0)*(Number(q.rate)||0);
+  const net=mat+lab,vat=net*S.settings.vat/100;return{mat,lab,net,vat,gross:net+vat}}
+function vQuote(){
+  const q=draft,cv=S.vehicles.filter(v=>!q.customerId||v.customerId===q.customerId);
+  $("#main").innerHTML=`<div class="card"><h2>Angebot ${q.no?"Nr. "+esc(q.no):"(neu)"}</h2>
+  <div class="grid"><div><label>Kunde</label><select id="c">${opts(S.customers,q.customerId,c=>c.name,"– wählen –")}</select></div>
+  <div><label>Fahrzeug</label><select id="v">${opts(cv,q.vehicleId,vLabel,"– wählen –")}</select></div></div></div>
+  <div class="card"><h2>Material</h2><div class="tbl"><table><tr><th>Bezeichnung</th><th style="width:70px">Menge</th><th style="width:90px">€ netto</th><th style="width:90px">Summe</th><th></th></tr>
+  ${q.items.map((i,n)=>`<tr><td><input data-f="desc" data-n="${n}" value="${esc(i.desc)}"></td><td><input type="number" step="any" data-f="qty" data-n="${n}" value="${esc(i.qty)}"></td><td><input type="number" step="any" data-f="price" data-n="${n}" value="${esc(i.price)}"></td><td>${eur(i.qty*i.price)}</td><td><button class="g" data-r="${n}">✕</button></td></tr>`).join("")}</table></div>
+  <p><button class="g" id="addp">+ Position</button></p></div>
+  <div class="card"><h2>Arbeit</h2><div class="grid"><div><label>Stunden</label><input id="h" type="number" step="0.25" value="${esc(q.hours)}"></div>
+  <div><label>Stundensatz (€ netto)</label><input id="r" type="number" step="0.5" value="${esc(q.rate)}"></div></div>
+  <div style="margin-top:8px"><label>Anmerkung</label><textarea id="nt" rows="2">${esc(q.note)}</textarea></div>
+  <div class="sum" id="sum"></div>
+  <p><button class="b" id="sv">Angebot speichern</button> <button class="g" id="dl">Als Datei laden</button> <button class="g" id="qwa">WhatsApp</button> <button class="g" id="nw">Neu</button></p></div>`;
+  const sum=()=>{const t=calc(q);$("#sum").innerHTML=`<div>Material: ${eur(t.mat)}</div><div>Arbeit (${q.hours||0} h × ${eur(q.rate)}): ${eur(t.lab)}</div><div>Netto: ${eur(t.net)}</div><div>MwSt ${S.settings.vat} %: ${eur(t.vat)}</div><div class="tot">Gesamt: ${eur(t.gross)}</div>`};sum();
+  $("#c").onchange=e=>{q.customerId=e.target.value;if(!S.vehicles.find(v=>v.id===q.vehicleId&&v.customerId===q.customerId))q.vehicleId="";render()};
+  $("#v").onchange=e=>{q.vehicleId=e.target.value};
+  $("#h").oninput=e=>{q.hours=e.target.value;sum()};$("#r").oninput=e=>{q.rate=e.target.value;sum()};$("#nt").oninput=e=>{q.note=e.target.value};
+  document.querySelectorAll("[data-f]").forEach(el=>el.oninput=()=>{q.items[el.dataset.n][el.dataset.f]=el.dataset.f==="desc"?el.value:el.value;sum()});
+  document.querySelectorAll("[data-f]").forEach(el=>el.onchange=()=>render());
+  document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{q.items.splice(b.dataset.r,1);render()});
+  $("#addp").onclick=()=>{q.items.push({desc:"",qty:1,price:0});render()};
+  $("#sv").onclick=()=>{if(!q.customerId)return alert("Bitte Kunde wählen.");
+    if(!q.no){q.no=new Date().getFullYear()+"-"+String(S.quotes.length+1).padStart(3,"0");q.date=new Date().toISOString().slice(0,10)}
+    const i=S.quotes.findIndex(x=>x.id===q.id);const copy=JSON.parse(JSON.stringify(q));if(i>=0)S.quotes[i]=copy;else S.quotes.push(copy);persist();render();alert("Angebot "+q.no+" gespeichert.")};
+  $("#qwa").onclick=()=>{if(!q.customerId)return alert("Bitte zuerst einen Kunden wählen.");wm={customerId:q.customerId,vehicleId:q.vehicleId,tpl:"quote",text:quoteText(q)};tab="msg";render()};
+  $("#nw").onclick=()=>{draft=newDraft();render()};
+  $("#dl").onclick=async()=>{const d=await claude.use("downloads");if(!d)return window.print();
+    const t=calc(q),c=S.customers.find(x=>x.id===q.customerId)||{},v=S.vehicles.find(x=>x.id===q.vehicleId);
+    const h=`<!DOCTYPE html><meta charset="utf-8"><title>Angebot ${esc(q.no||"")}</title><body style="font:14px sans-serif;max-width:720px;margin:30px auto">${logoImg(60)}<h2>${esc(S.settings.shop)}</h2><h3>Angebot ${esc(q.no||"")} ${esc(q.date||"")}</h3><p>${esc(c.name)}<br>${esc(c.addr)}</p><p>Fahrzeug: ${esc(vLabel(v))}</p><table width="100%" cellpadding="4" border="1" style="border-collapse:collapse"><tr><th align=left>Position</th><th>Menge</th><th>Einzel</th><th>Summe</th></tr>${q.items.map(i=>`<tr><td>${esc(i.desc)}</td><td>${esc(i.qty)}</td><td>${eur(i.price)}</td><td>${eur(i.qty*i.price)}</td></tr>`).join("")}<tr><td>Arbeitszeit</td><td>${esc(q.hours)} h</td><td>${eur(q.rate)}</td><td>${eur(t.lab)}</td></tr></table><p align=right>Netto ${eur(t.net)}<br>MwSt ${S.settings.vat} % ${eur(t.vat)}<br><b>Gesamt ${eur(t.gross)}</b></p><p>${esc(q.note)}</p>`;
+    try{await d.save({filename:`Angebot-${q.no||"neu"}.html`,data:h})}catch(e){}};
+}
+
+/* ---------- Gespeicherte Angebote ---------- */
+function vSaved(){
+  $("#main").innerHTML=`<div class="card"><h2>Angebote (${S.quotes.length})</h2>${[...S.quotes].reverse().map(q=>`<div class="row"><div><b>${esc(q.no)}</b> <span class="tag">${esc(q.date)}</span><div class="mu">${esc(cName(q.customerId))} · ${esc(vLabel(S.vehicles.find(v=>v.id===q.vehicleId)))}</div></div>
+  <div class="acts"><b>${eur(calc(q).gross)}</b><button class="g" data-o="${q.id}">Öffnen</button><button class="g" data-s="${q.id}">→ Heft</button><button class="g" data-wq="${q.id}">WhatsApp</button><button class="g" data-d="${q.id}">✕</button></div></div>`).join("")||'<p class="mu">Noch keine Angebote.</p>'}</div>`;
+  document.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{draft=JSON.parse(JSON.stringify(S.quotes.find(q=>q.id===b.dataset.o)));tab="quote";render()});
+  document.querySelectorAll("[data-wq]").forEach(b=>b.onclick=()=>{const q=S.quotes.find(x=>x.id===b.dataset.wq);wm={customerId:q.customerId,vehicleId:q.vehicleId,tpl:"quote",text:quoteText(q)};tab="msg";render()});
+  document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{const q=S.quotes.find(x=>x.id===b.dataset.s);if(!q.vehicleId)return alert("Im Angebot ist kein Fahrzeug gewählt.");
+    const v=S.vehicles.find(x=>x.id===q.vehicleId);S.service=S.service||[];
+    S.service.push({id:uid(),vehicleId:q.vehicleId,date:q.date||new Date().toISOString().slice(0,10),km:v?v.km||"":"",title:"Arbeiten laut Angebot "+q.no,details:q.hours?q.hours+" Std. Arbeitszeit":"",parts:q.items.map(i=>(i.qty>1?i.qty+"× ":"")+i.desc).filter(Boolean).join(", "),mech:"",next:""});
+    sv.vehicleId=q.vehicleId;persist();tab="service";render()});
+  bindED(S.quotes);
+}
+
+/* ---------- Einstellungen ---------- */
+function vSettings(){
+  const s=S.settings;
+  $("#main").innerHTML=`<div class="card"><h2>Einstellungen</h2><div class="grid"><div><label>Werkstattname</label><input id="sn" value="${esc(s.shop)}"></div>
+  <div><label>Standard-Stundensatz (€ netto)</label><input id="sr" type="number" step="0.5" value="${esc(s.rate)}"></div>
+  <div><label>MwSt (%)</label><input id="sv" type="number" value="${esc(s.vat)}"></div></div>
+  <p><button class="b" id="ok">Speichern</button></p>
+  <p class="warn">${dbDoc?"Daten werden in der App gespeichert und sind für alle mit Zugriff sichtbar.":"Daten werden nur lokal in diesem Browser gespeichert."}</p></div>
+  <div class="card"><h2>Logo</h2><div style="display:flex;align-items:center;gap:14px;margin-bottom:10px">${logoHTML()}<span class="mu">${S.settings.logo?"Eigenes Logo":"Standard-Logo (Initialen)"}</span></div>
+  <input type="file" id="lf" accept="image/png,image/jpeg,image/webp"> ${S.settings.logo?'<p><button class="g" id="lr">Logo entfernen</button></p>':""}
+  <p class="warn">Erscheint oben in der App, im Service-Protokoll und im Angebot. PNG mit transparentem Hintergrund eignet sich am besten.</p></div>
+  <div class="card"><h2>KI-Funktionen (optional)</h2><label>Anthropic-API-Schlüssel</label>
+  <input id="ky" type="password" autocomplete="off" placeholder="${getKey()?"gespeichert (…"+getKey().slice(-4)+")":"sk-ant-…"}">
+  <p><button class="b" id="kk">Speichern</button> ${getKey()?'<button class="g" id="kr">Entfernen</button>':""}</p>
+  <p class="warn">Der Schlüssel wird nur in diesem Browser gespeichert und direkt an Anthropic gesendet. Nutze ihn nur auf eigenen Geräten und gib die App mit eingetragenem Schlüssel nicht weiter. Abgerechnet wird nach Verbrauch über console.anthropic.com. Ohne Schlüssel fragst du die KI stattdessen im Claude-Chat: In den Bereichen Fahrzeuge, Material und Inspektion gibt es dafür „Anfrage kopieren“ und ein Feld zum Einfügen der Antwort.</p></div>
+  <div class="card"><h2>Datensicherung</h2><p class="mu">Alle Daten liegen nur in diesem Browser. Sichere sie regelmäßig als Datei, sonst gehen sie beim Löschen des Browserspeichers verloren.</p>
+  <p><button class="b" id="bx">Sicherung herunterladen</button></p><label>Sicherung einspielen</label><input type="file" id="bi" accept=".json,application/json">
+  <p class="warn">Letzte Sicherung: ${localStorage.getItem("werkstatt_lastbackup")?new Date(localStorage.getItem("werkstatt_lastbackup")).toLocaleString("de-DE"):"noch keine"}</p></div>
+  <div id="verbox"></div>`;
+  $("#lf").onchange=async()=>{const f=$("#lf").files[0];if(!f)return;
+    try{const b=await createImageBitmap(f);const k=Math.min(1,300/Math.max(b.width,b.height));const c=document.createElement("canvas");c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext("2d").drawImage(b,0,0,c.width,c.height);
+      let u=c.toDataURL("image/png");if(u.length>120000)u=c.toDataURL("image/webp",.85);if(u.length>120000)u=c.toDataURL("image/jpeg",.8);S.settings.logo=u;persist();saveLogo();render()}catch(e){alert("Bild konnte nicht gelesen werden.")}};
+  const lr=$("#lr");if(lr)lr.onclick=()=>{delete S.settings.logo;persist();saveLogo();render()};
+  $("#kk").onclick=async()=>{const k=$("#ky").value.trim();if(!k)return;localStorage.setItem("werkstatt_key",k);sample=await claude.use("sample");alert("Schlüssel gespeichert.");render()};
+  const kr=$("#kr");if(kr)kr.onclick=()=>{localStorage.removeItem("werkstatt_key");sample=null;render()};
+  $("#bx").onclick=async()=>{const d=await claude.use("downloads");await d.save({filename:"werkstatt-sicherung-"+new Date().toISOString().slice(0,10)+".json",data:JSON.stringify(S)});localStorage.setItem("werkstatt_lastbackup",new Date().toISOString());render()};
+  $("#bi").onchange=async()=>{const f=$("#bi").files[0];if(!f)return;
+    try{const o=JSON.parse(await f.text());if(!o||!Array.isArray(o.customers))throw 0;
+      await snapshot("Vor Import");const vn=S.verNo;
+      S=Object.assign({customers:[],vehicles:[],quotes:[],service:[],insp:{}},o);S.settings=Object.assign({shop:"Meine Werkstatt",rate:95,vat:19},o.settings);S.verNo=vn;
+      draft=newDraft();edit=null;lastSnap="";await snapshot("Import");alert("Sicherung eingespielt.");render()}
+    catch(e){alert("Datei konnte nicht gelesen werden.")}};
+  $("#ok").onclick=()=>{s.shop=val("sn")||"Werkstatt";s.rate=Number(val("sr"))||0;s.vat=Number(val("sv"))||0;if(!draft.no&&!draft.items.length)draft.rate=s.rate;persist();render()};
+}
+init();
+</script></body></html>
