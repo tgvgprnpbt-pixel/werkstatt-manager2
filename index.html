@@ -29,6 +29,7 @@ button.g{background:transparent;color:var(--mu);border:1px solid var(--bd);paddi
 .mu{color:var(--mu);font-size:13px}
 .acts{display:flex;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end}
 a.b{background:var(--ac);color:var(--ac2);padding:9px 14px;border-radius:8px;font-weight:600;text-decoration:none;display:inline-block}
+a.g{background:transparent;color:var(--mu);border:1px solid var(--bd);padding:6px 10px;border-radius:8px;text-decoration:none;display:inline-block;font-size:15px}
 .tbl{overflow-x:auto}
 table{width:100%;border-collapse:collapse;min-width:520px}
 td,th{padding:6px 4px;text-align:left;font-size:14px}
@@ -41,7 +42,7 @@ td input{padding:6px}
 .hide{display:none}
 @media print{header,.noprint{display:none!important}body{background:#fff;color:#000}main{padding:0;max-width:none}#proto{border:0!important;padding:0!important}}
 </style></head><body>
-<header><h1 style="display:flex;align-items:center;gap:10px"><span id="logo"></span><span id="shop">Werkstatt-Manager</span></h1>
+<header><h1 style="display:flex;align-items:center;gap:10px"><span id="logo"></span><span><span id="shop">Werkstatt-Manager</span> <span id="ver" style="font-size:13px;font-weight:600;color:var(--ac);border:1px solid var(--ac);border-radius:10px;padding:1px 7px;white-space:nowrap;vertical-align:middle"></span></span></h1>
 <nav id="nav"></nav></header>
 <main id="main"></main>
 <script>
@@ -199,8 +200,9 @@ function vMsg(){
 }
 
 /* ---------- Chat-Modus (ohne API-Schlüssel: Anfrage kopieren, Antwort einfügen) ---------- */
-function chatBlock(id,title,hint){return `<div style="border:1px dashed var(--bd);border-radius:10px;padding:10px;margin:8px 0"><b>${title}</b><p class="mu" style="margin:4px 0 8px">${hint}</p><p><button class="b" id="${id}c">Anfrage kopieren</button></p><textarea id="${id}t" rows="4" placeholder="Antwort von Claude hier einfügen"></textarea><p><button class="g" id="${id}g">Übernehmen</button></p></div>`}
+function chatBlock(id,title,hint){return `<div style="border:1px dashed var(--bd);border-radius:10px;padding:10px;margin:8px 0"><b>${title}</b><p class="mu" style="margin:4px 0 8px">${hint}</p><p><button class="b" id="${id}c">Anfrage kopieren</button> <a class="g" id="${id}o" target="_blank" rel="noopener" href="https://claude.ai/new">In Claude öffnen</a></p><textarea id="${id}t" rows="4" placeholder="Antwort von Claude hier einfügen"></textarea><p><button class="g" id="${id}g">Übernehmen</button></p></div>`}
 const CHAT_HINT="1. „Anfrage kopieren“ tippen. 2. Im Claude-Chat einfügen und senden. 3. Die Antwort hier einfügen und „Übernehmen“ tippen.";
+function bindOpen(id,get){const a=document.getElementById(id);if(!a)return;a.onclick=()=>{const t=get();if(!t)return false;try{navigator.clipboard&&navigator.clipboard.writeText(t).catch(()=>{})}catch(e){}a.href="https://claude.ai/new?q="+encodeURIComponent(t)}}
 async function copyTxt(t){try{await navigator.clipboard.writeText(t);alert("Anfrage kopiert – jetzt im Claude-Chat einfügen.")}catch(e){window.prompt("Text markieren und kopieren:",t)}}
 function parsePaste(t){
   const tryParse=txt=>{
@@ -242,7 +244,7 @@ function specPrompt(v,q){return `Du bist Kfz-Meister in Deutschland. Beantworte 
 /* ---------- Detailansicht Kunde / Fahrzeug ---------- */
 let det={type:"",id:""},preC="",cf="";
 const CATS=["Kunde","Familie","Freunde"];
-const BUILD="30.11.2026 · Kategorien bei Kunden";
+const VERSION="1.0.2";
 const catOf=id=>(S.customers.find(x=>x.id===id)||{}).cat||"Kunde";
 const catSel=(id,cur)=>`<select id="${id}">${CATS.map(k=>`<option ${(cur||"Kunde")===k?"selected":""}>${k}</option>`).join("")}</select>`;
 function openDetail(t,id,back){det={type:t,id,back};tab=t==="c"?"customers":"vehicles";edit=null;render();scrollTo(0,0)}
@@ -277,12 +279,39 @@ function vVehDetail(){
   <div style="max-width:220px;margin:8px 0"><label>Kategorie</label>${catSel("dcat",v.cat)}</div>
   <div class="row" ${c?'data-oc="'+c.id+'" style="cursor:pointer"':""}><div><label>Halter</label><b>${esc(c?c.name:"–")}</b><div class="mu">${esc(c?[c.phone,c.email].filter(Boolean).join(" · "):"")}</div></div>${c?"<span>›</span>":""}</div>
   <p><button class="g" id="de">Bearbeiten</button> <button class="g" id="dsv">Serviceheft</button> <button class="g" id="din">Inspektion</button> <button class="g" id="dnq">+ Angebot</button> <button class="g" id="dw">WhatsApp</button></p></div>
+  <div class="card"><h2>Anfrage an Claude</h2>
+  <label>Art der Anfrage</label><select id="qt"><option value="plan">Inspektionsplan nach Herstellervorgabe</option><option value="mat">Material für eine Arbeit</option><option value="spec">Herstellervorgabe (konkreter Wert)</option><option value="free">Freie Frage zum Fahrzeug</option></select>
+  <div id="qiw" style="margin-top:8px"><label id="qil">Arbeit</label><input id="qi"></div>
+  <p><a class="b" id="qopen" target="_blank" rel="noopener" href="https://claude.ai/new">In Claude öffnen</a> <button class="g" id="qcopy">Anfrage kopieren</button></p>
+  <p class="mu">„In Claude öffnen“ kopiert die Anfrage und öffnet einen neuen Chat. Steht der Text dort nicht schon im Eingabefeld, füge ihn einfach ein.</p>
+  <label>Antwort von Claude einfügen</label><textarea id="qa" rows="4"></textarea>
+  <p><button class="g" id="qok">Übernehmen</button></p></div>
   <div class="card"><h2>Serviceheft (${svEntries(v.id).length})</h2>${es.map(s=>`<div class="row"><div><b>${esc(s.title)}</b> <span class="tag">${fd(s.date)}</span><div class="mu">${esc(s.km||"–")} km${s.parts?" · "+esc(s.parts):""}</div></div></div>`).join("")||'<p class="mu">Noch keine Einträge.</p>'}</div>
   <div class="card"><h2>Inspektionsplan</h2>${pl?pl.plan.map(x=>`<div class="row"><div><b>${esc(x.name)}</b><div class="mu">${esc(insIv(x))}</div></div></div>`).join("")+'<p class="warn">Stand '+fd(pl.at)+'</p>':'<p class="mu">Noch kein Plan. Im Tab „Inspektion“ erstellen.</p>'}</div>
   <div class="card"><h2>Angebote (${qs.length})</h2>${qs.map(q=>`<div class="row"><div><b>${esc(q.no)}</b> <span class="tag">${esc(q.date)}</span></div><div class="acts"><b>${eur(calc(q).gross)}</b><button class="g" data-oq="${q.id}">Öffnen</button></div></div>`).join("")||'<p class="mu">Keine Angebote.</p>'}</div>`;
   $("#bk").onclick=goBack;
   const oc=document.querySelector("[data-oc]");if(oc)oc.onclick=()=>openDetail("c",oc.dataset.oc,{type:"v",id:v.id});
   $("#de").onclick=()=>{det={type:"",id:""};edit=v.id;render();scrollTo(0,0)};
+  const qprompt=()=>{const t=$("#qt").value,q=$("#qi").value.trim();
+    if(t==="plan")return planPrompt(v);
+    if(!q){alert(t==="mat"?"Bitte die Arbeit eintragen.":"Bitte die Frage eintragen.");return ""}
+    if(t==="mat")return matPrompt(v,q);
+    if(t==="spec")return specPrompt(v,q);
+    return `Du bist Kfz-Meister in Deutschland.\nFahrzeug: ${vehTxt(v)}\nFrage: ${q}\nAntworte auf Deutsch, knapp und konkret. Keine Werte erfinden.`};
+  const qsync=()=>{const t=$("#qt").value;$("#qiw").style.display=t==="plan"?"none":"block";$("#qil").textContent=t==="mat"?"Arbeit (z. B. Ölservice, Bremsbeläge vorne)":"Frage (z. B. Ölspezifikation und Füllmenge)"};
+  $("#qt").onchange=qsync;qsync();
+  bindOpen("qopen",qprompt);
+  $("#qcopy").onclick=()=>{const t=qprompt();if(t)copyTxt(t)};
+  $("#qok").onclick=()=>{const txt=$("#qa").value,t=$("#qt").value,today=new Date().toISOString().slice(0,10);
+    if(!txt.trim())return alert("Bitte die Antwort von Claude einfügen.");
+    if(t==="plan"){let plan=normPlan(parsePaste(txt));if(!plan.length)plan=planFromText(txt);
+      if(!plan.length)return alert("Antwort nicht erkannt – bitte die komplette Antwort von Claude einfügen.");
+      S.insp=S.insp||{};S.insp[v.id]={at:today,plan};persist();ins.vehicleId=v.id;det={type:"",id:""};tab="inspection";render()}
+    else if(t==="mat"){const items=normMat(parsePaste(txt));
+      if(!items.length)return alert("Antwort nicht erkannt – bitte die komplette Antwort von Claude einfügen.");
+      draft=newDraft();draft.customerId=v.customerId;draft.vehicleId=v.id;items.forEach(x=>draft.items.push({desc:x.name,qty:x.qty||1,price:x.price||0}));det={type:"",id:""};tab="quote";render()}
+    else{S.service=S.service||[];S.service.push({id:uid(),vehicleId:v.id,date:today,km:v.km||"",title:(t==="spec"?"Herstellervorgabe: ":"Notiz: ")+$("#qi").value.trim(),details:txt.trim(),parts:"",mech:"",next:""});
+      persist();det={type:"",id:""};sv.vehicleId=v.id;tab="service";render()}};
   $("#dcat").onchange=e=>{v.cat=e.target.value;persist();render()};
   $("#dsv").onclick=()=>{sv.vehicleId=v.id;det={type:"",id:""};edit=null;tab="service";render()};
   $("#din").onclick=()=>{ins.vehicleId=v.id;ins.err="";ins.sr="";ins.sq="";ins.serr="";det={type:"",id:""};tab="inspection";render()};
@@ -316,11 +345,11 @@ function logoImg(h){const l=S.settings.logo;return l&&String(l).startsWith("data
 /* ---------- Navigation ---------- */
 const TABS=[["customers","Kunden"],["vehicles","Fahrzeuge"],["service","Serviceheft"],["inspection","Inspektion"],["msg","WhatsApp"],["material","Material (KI)"],["quote","Angebot"],["saved","Gespeichert"]];
 function render(){
-  $("#shop").textContent=S.settings.shop||"Werkstatt-Manager";$("#logo").innerHTML=logoHTML();updateIcon();
+  $("#shop").textContent=S.settings.shop||"Werkstatt-Manager";$("#logo").innerHTML=logoHTML();$("#ver").textContent="v"+VERSION;updateIcon();
   $("#nav").innerHTML=TABS.map(([k,l])=>`<button class="${tab===k?"on":""}" data-t="${k}">${l}</button>`).join("")+`<button data-t="settings" class="${tab==="settings"?"on":""}">⚙︎</button>`;
   $("#nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;edit=null;det={type:"",id:""};preC="";render()});
   ({customers:vCustomers,vehicles:vVehicles,material:vMaterial,quote:vQuote,saved:vSaved,service:vService,inspection:vInspection,msg:vMsg,settings:()=>{vSettings();vVersions();loadVers().then(()=>{if(tab==="settings")vVersions()})}})[tab]();
-  const ft=document.createElement("p");ft.className="mu";ft.style.cssText="text-align:center;font-size:11px;margin-top:24px";ft.textContent="Version "+BUILD;$("#main").appendChild(ft);
+  const ft=document.createElement("p");ft.className="mu";ft.style.cssText="text-align:center;font-size:11px;margin-top:24px";ft.textContent="Version "+VERSION;$("#main").appendChild(ft);
 }
 const cName=id=>(S.customers.find(c=>c.id===id)||{}).name||"–";
 const vLabel=v=>v?`${v.make||""} ${v.model||""} ${v.plate?"· "+v.plate:""}`.trim():"–";
@@ -415,7 +444,7 @@ function vInspection(){
   $("#iq").oninput=e=>{ins.q=e.target.value;const l=insList();$("#iv").innerHTML=opts(l,ins.vehicleId,insLab,"– Fahrzeug wählen –");$("#ivl").textContent="Fahrzeug ("+l.length+")"};
   $("#iv").onchange=e=>{ins.vehicleId=e.target.value;ins.err="";ins.sr="";ins.sq="";ins.serr="";render()};
   if(!v)return;
-  const ci=$("#cic");if(ci){ci.onclick=()=>copyTxt(planPrompt(v));$("#cig").onclick=()=>{const o=parsePaste($("#cit").value);
+  const ci=$("#cic");if(ci){bindOpen("cio",()=>planPrompt(v));ci.onclick=()=>copyTxt(planPrompt(v));$("#cig").onclick=()=>{const o=parsePaste($("#cit").value);
     let plan=normPlan(o);if(!plan.length)plan=planFromText($("#cit").value);
     if(!plan.length){ins.err="Antwort nicht erkannt ("+(o===null?"kein JSON gefunden":"keine Einträge gefunden")+"). Eingefügt beginnt mit: „"+$("#cit").value.trim().slice(0,100)+"“";render();return}
     ins.err="";S.insp[v.id]={at:new Date().toISOString().slice(0,10),plan};persist();render()}}
@@ -515,7 +544,7 @@ async function loadImg(file){try{return await createImageBitmap(file)}catch(e){r
 async function shrink(file){const b=await loadImg(file);const k=Math.min(1,1800/Math.max(b.width,b.height));const c=document.createElement("canvas");c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext("2d").drawImage(b,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,"image/jpeg",.88))}
 function bindScan(){
   const fs=$("#fs");if(!fs)return;
-  const cs=$("#csc");if(cs){cs.onclick=()=>copyTxt(scanPrompt());$("#csg").onclick=()=>{const o=parsePaste($("#cst").value);if(!o||Array.isArray(o)||typeof o!=="object"){sc.err="Antwort nicht erkannt – bitte nur das JSON einfügen.";render();return}sc.err="";sc.data=o;render()}}
+  const cs=$("#csc");if(cs){bindOpen("cso",scanPrompt);cs.onclick=()=>copyTxt(scanPrompt());$("#csg").onclick=()=>{const o=parsePaste($("#cst").value);if(!o||Array.isArray(o)||typeof o!=="object"){sc.err="Antwort nicht erkannt – bitte nur das JSON einfügen.";render();return}sc.err="";sc.data=o;render()}}
   fs.onchange=async()=>{const file=fs.files[0];if(!file)return;if(!sample){sc.err="Bitte zuerst den API-Schlüssel unter ⚙︎ eintragen.";render();return}sc.busy=true;sc.err="";sc.data=null;render();
     try{const lim=await sample.limits();if(!lim||!lim.images)throw{code:"noimg"};
       const img=await shrink(file);
@@ -552,7 +581,7 @@ function vMaterial(){
   <p class="warn">KI-Schätzungen: Spezifikationen, Teilenummern und Preise vor dem Bestellen mit Katalog (z. B. TecDoc) und Lieferant prüfen.</p></div>`:""}`;
   const keep=()=>{mat.vehicleId=$("#v").value;mat.job=$("#j").value};
   $("#v").onchange=keep;$("#j").oninput=keep;
-  const cm=$("#cmc");if(cm){cm.onclick=()=>{keep();if(!mat.job.trim())return alert("Bitte zuerst die Arbeit beschreiben.");copyTxt(matPrompt(S.vehicles.find(x=>x.id===mat.vehicleId),mat.job))};
+  const cm=$("#cmc");if(cm){bindOpen("cmo",()=>{keep();if(!mat.job.trim()){alert("Bitte zuerst die Arbeit beschreiben.");return ""}return matPrompt(S.vehicles.find(x=>x.id===mat.vehicleId),mat.job)});cm.onclick=()=>{keep();if(!mat.job.trim())return alert("Bitte zuerst die Arbeit beschreiben.");copyTxt(matPrompt(S.vehicles.find(x=>x.id===mat.vehicleId),mat.job))};
     $("#cmg").onclick=()=>{keep();const o=parsePaste($("#cmt").value),items=normMat(o);if(!items.length){ai.err="Antwort nicht erkannt ("+(o===null?"kein JSON gefunden":"keine Einträge gefunden")+"). Eingefügt beginnt mit: „"+$("#cmt").value.trim().slice(0,100)+"“";render();return}ai.err="";ai.items=items.map(x=>({...x,on:true}));render()}}
   $("#go").onclick=async()=>{keep();if(!mat.job.trim()||!sample)return;
     const v=S.vehicles.find(x=>x.id===mat.vehicleId);
