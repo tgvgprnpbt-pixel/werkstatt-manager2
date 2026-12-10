@@ -261,7 +261,7 @@ function specPrompt(v,q){return `Du bist Kfz-Meister in Deutschland. Beantworte 
 let det={type:"",id:""},preC="",cf="";
 function bindFilter(){const q=$("#fq");if(!q)return;q.oninput=()=>{const t=q.value.toLowerCase().trim();document.querySelectorAll("#main .row").forEach(r=>{r.style.display=!t||r.textContent.toLowerCase().includes(t)?"":"none"})}}
 const CATS=["Kunde","Familie","Freunde"];
-const VERSION="1.0.13";
+const VERSION="1.0.14";
 const catOf=id=>(S.customers.find(x=>x.id===id)||{}).cat||"Kunde";
 const catSel=(id,cur)=>`<select id="${id}">${CATS.map(k=>`<option ${(cur||"Kunde")===k?"selected":""}>${k}</option>`).join("")}</select>`;
 function openDetail(t,id,back){det={type:t,id,back};tab=t==="c"?"customers":"vehicles";edit=null;render();scrollTo(0,0)}
@@ -531,6 +531,23 @@ let ins={q:"",cat:"",vehicleId:"",busy:false,err:"",sel:{},sq:"",sr:"",sbusy:fal
 const insList=()=>S.vehicles.filter(v=>(!ins.cat||(v.cat||"Kunde")===ins.cat)&&(!ins.q||[vLabel(v),cName(v.customerId),v.vin,v.model].join(" ").toLowerCase().includes(ins.q.toLowerCase())));
 const insLab=x=>vLabel(x)+" – "+cName(x.customerId);
 const insIv=x=>[x.km>0?"alle "+Number(x.km).toLocaleString("de-DE")+" km":"",x.months>0?"alle "+x.months+" Monate":""].filter(Boolean).join(" bzw. ")||"nach Bedarf";
+/* ---------- Materialbedarf je Inspektion ---------- */
+const insVeh=v=>`${v.make} ${v.model}, Baujahr ${v.year||"?"}, Motor ${v.engine||"?"}, FIN ${v.vin||"?"}, HSN/TSN ${v.hsn||"?"}/${v.tsn||"?"}, km-Stand ${v.km||"?"}`;
+function insMatPrompt(v,picks){return `Du bist Kfz-Meister in Deutschland. Nenne den Materialbedarf (Verbrauchsmaterial und Ersatzteile) für diese Inspektionen bzw. Wartungsarbeiten nach Herstellervorgabe.\nFahrzeug: ${insVeh(v)}\nInspektionen: ${picks.map(x=>x.name+(x.scope?" ("+x.scope+")":"")).join("; ")}\nGib NUR ein JSON-Objekt ohne Erklärung zurück. Der Schlüssel ist jeweils der Name der Inspektion (exakt wie genannt), der Wert ein Array mit Elementen {"name":string (Bezeichnung mit Spezifikation, z. B. Ölnorm/Viskosität),"qty":number,"unit":string,"price":number (geschätzter Netto-Einkaufspreis in EUR pro Einheit),"note":string (max. 10 Wörter, bei Unsicherheit "prüfen")}. Nenne nur, was für die jeweilige Inspektion nötig ist, keine erfundenen Teilenummern.`}
+function normMatList(a){return (Array.isArray(a)?a:[]).filter(x=>x&&typeof x==="object").map(x=>{
+  const g=ks=>{for(const k of ks){const f=Object.keys(x).find(y=>y.toLowerCase()===k);if(f!==undefined&&x[f]!=null)return x[f]}return ""};
+  const n=v=>Number(String(v).replace(/[^0-9,.-]/g,"").replace(",","."))||0;
+  return{name:String(g(["name","bezeichnung","material","artikel","teil"])||""),qty:n(g(["qty","menge","anzahl"]))||1,unit:String(g(["unit","einheit"])||""),price:n(g(["price","preis","ek","einkaufspreis"])),note:String(g(["note","hinweis","anmerkung"])||"")}}).filter(x=>x.name)}
+function normMatMap(o,picks){const out={};if(!o||typeof o!=="object")return out;
+  if(Array.isArray(o)){if(picks.length===1){const l=normMatList(o);if(l.length)out[picks[0].name]=l}return out}
+  const keys=Object.keys(o),lc=s=>String(s).toLowerCase().trim();
+  picks.forEach(p=>{const k=keys.find(k=>lc(k)===lc(p.name))||keys.find(k=>lc(p.name).includes(lc(k))||lc(k).includes(lc(p.name)));
+    if(k){const val=o[k],l=normMatList(Array.isArray(val)?val:(val&&typeof val==="object"?Object.values(val).find(Array.isArray):[]));if(l.length)out[p.name]=l}});
+  return out}
+function aggMats(pl,picks){const m=new Map();picks.forEach(p=>((pl.mats||{})[p.name]||[]).forEach(x=>{const k=x.name.toLowerCase()+"|"+(x.unit||"").toLowerCase(),e=m.get(k);if(e)e.qty+=x.qty;else m.set(k,{...x})}));return [...m.values()]}
+const fmtMat=x=>(String(x.qty).replace(".",",")+" "+(x.unit||"Stk")+" "+x.name);
+const matSum=l=>l.reduce((s,x)=>s+(x.qty||0)*(x.price||0),0);
+
 function vInspection(){
   S.insp=S.insp||{};
   const v=S.vehicles.find(x=>x.id===ins.vehicleId),pl=v&&S.insp[v.id],kmNow=v?Number(v.km)||0:0;
@@ -551,8 +568,10 @@ function vInspection(){
     <p class="warn">KI-Auskunft ohne direkten Zugriff auf Herstellerdatenbanken. Werte bitte mit Betriebsanleitung oder Herstellerportal abgleichen.</p></div>`;
     if(pl)h+=`<div class="card"><h2>Inspektionen laut Hersteller</h2>
     ${pl.plan.map((x,i)=>{const nx=x.km>0&&kmNow?(Math.floor(kmNow/x.km)+1)*x.km:0;
-      return `<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--bd);color:var(--tx);font-size:15px"><input type="checkbox" style="width:auto;margin-top:4px" data-isel="${i}" ${ins.sel[v.id+":"+i]?"checked":""}><div><b>${esc(x.name)}</b><div class="mu">${esc(insIv(x))}</div>${x.scope?`<div class="mu">${esc(x.scope)}</div>`:""}${nx?`<div class="mu">Nächste bei ca. ${nx.toLocaleString("de-DE")} km</div>`:""}${x.note?`<span class="tag">${esc(x.note)}</span>`:""}</div></label>`}).join("")}
-    <p><button class="b" id="ito">Auswahl ins Serviceheft</button> <button class="g" id="imat">Material für Auswahl recherchieren</button></p>
+      return `<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--bd);color:var(--tx);font-size:15px"><input type="checkbox" style="width:auto;margin-top:4px" data-isel="${i}" ${ins.sel[v.id+":"+i]?"checked":""}><div><b>${esc(x.name)}</b><div class="mu">${esc(insIv(x))}</div>${x.scope?`<div class="mu">${esc(x.scope)}</div>`:""}${nx?`<div class="mu">Nächste bei ca. ${nx.toLocaleString("de-DE")} km</div>`:""}${x.note?`<span class="tag">${esc(x.note)}</span>`:""}${(()=>{const ml=(pl.mats||{})[x.name];return ml&&ml.length?`<div class="mu">🧰 ${esc(ml.map(m=>(m.qty!==1?m.qty+" "+(m.unit||"")+" ":"")+m.name).join(", "))}<br><b>Material ca. ${eur(matSum(ml))} netto</b></div>`:""})()}</div></label>`}).join("")}
+    <p><button class="b" id="imr" style="${sample?"":"display:none"}" ${ins.mbusy?"disabled":""}>${ins.mbusy?"Recherchiere …":"Materialbedarf recherchieren"}</button> <button class="g" id="ioq">Material ins Angebot</button> <button class="g" id="ito">Ins Serviceheft</button></p>
+    ${ins.merr?`<p class="warn">${esc(ins.merr)}</p>`:""}
+    ${sample?"":(typeof chatBlock==="function"?chatBlock("cj","Ohne API-Schlüssel: Materialbedarf über den Chat",CHAT_HINT+" Wähle vorher die Inspektionen aus."):"")}
     <p class="warn">KI-Angaben, Stand ${fd(pl.at)}. Verbindlich sind der Wartungsplan des Herstellers und das Serviceheft des Fahrzeugs – bitte vor der Arbeit abgleichen.</p></div>`;
   }
   $("#main").innerHTML=h;
@@ -595,11 +614,25 @@ Nenne konkrete Werte (z. B. Ölnorm und Viskosität, Füllmenge, Intervall, Dreh
   const picks=()=>pl.plan.filter((x,i)=>ins.sel[v.id+":"+i]);
   $("#ito").onclick=()=>{const p=picks();if(!p.length)return alert("Bitte Inspektionen auswählen.");
     S.service=S.service||[];
-    S.service.push({id:uid(),vehicleId:v.id,date:new Date().toISOString().slice(0,10),km:v.km||"",title:p.map(x=>x.name).join(" + "),details:p.map(x=>x.scope).filter(Boolean).join("; "),parts:"",mech:"",next:""});
+    S.service.push({id:uid(),vehicleId:v.id,date:new Date().toISOString().slice(0,10),km:v.km||"",title:p.map(x=>x.name).join(" + "),details:p.map(x=>x.scope).filter(Boolean).join("; "),parts:aggMats(pl,p).map(fmtMat).join(", "),mech:"",next:""});
     Object.keys(ins.sel).forEach(k=>{if(k.startsWith(v.id+":"))delete ins.sel[k]});
     sv.vehicleId=v.id;persist();tab="service";edit=null;render()};
-  $("#imat").onclick=()=>{const p=picks();if(!p.length)return alert("Bitte Inspektionen auswählen.");
-    mat.vehicleId=v.id;mat.job=p.map(x=>x.name+(x.scope?" ("+x.scope+")":"")).join("; ");ai.items=[];ai.err="";tab="material";render()};
+  const imr=$("#imr");if(imr)imr.onclick=async()=>{const p=picks();if(!p.length)return alert("Bitte Inspektionen auswählen.");if(!sample)return;
+    ins.mbusy=true;ins.merr="";render();
+    try{const r=await sample.json(insMatPrompt(v,p)),m=normMatMap(r,p);
+      if(!Object.keys(m).length)ins.merr="Kein Materialbedarf erhalten. Bitte erneut versuchen.";else{pl.mats=Object.assign(pl.mats||{},m);persist()}}
+    catch(e){ins.merr=e&&e.code==="not_granted"?"Zugriff auf KI nicht erlaubt.":"Recherche fehlgeschlagen. Bitte erneut versuchen."}
+    ins.mbusy=false;render()};
+  const cj=$("#cjc");if(cj){const get=()=>{const p=picks();if(!p.length){alert("Bitte Inspektionen auswählen.");return ""}return insMatPrompt(v,p)};
+    bindOpen("cjo",get);bindOpen("cjp",get,GPT);cj.onclick=()=>{const t=get();if(t)copyTxt(t)};
+    $("#cjg").onclick=()=>{const p=picks();if(!p.length)return alert("Bitte Inspektionen auswählen.");
+      const o=parsePaste($("#cjt").value),m=normMatMap(o,p);
+      if(!Object.keys(m).length){ins.merr="Antwort nicht erkannt ("+(o===null?"kein JSON gefunden":"keine passenden Einträge")+"). Eingefügt beginnt mit: „"+$("#cjt").value.trim().slice(0,100)+"“";render();return}
+      ins.merr="";pl.mats=Object.assign(pl.mats||{},m);persist();render()}}
+  $("#ioq").onclick=()=>{const p=picks();if(!p.length)return alert("Bitte Inspektionen auswählen.");
+    const items=aggMats(pl,p);if(!items.length)return alert("Für die Auswahl ist noch kein Materialbedarf recherchiert.");
+    draft=newDraft();draft.customerId=v.customerId;draft.vehicleId=v.id;draft.note="Inspektion: "+p.map(x=>x.name).join(", ");
+    items.forEach(x=>draft.items.push({desc:x.name,qty:x.qty,price:x.price}));tab="quote";render()};
 }
 
 /* ---------- Serviceheft ---------- */
