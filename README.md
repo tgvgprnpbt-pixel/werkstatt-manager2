@@ -22,6 +22,20 @@ Hinweis: GitHub Pages ist für öffentliche Repositories kostenlos. Für private
 ist ein bezahlter GitHub-Tarif nötig. Im Repository liegt nur der Programmcode, **keine
 Kundendaten** – die entstehen erst im Browser auf deinem Gerät.
 
+## Als App auf dem iPhone (Vollbild, offline startbar)
+
+Die App ist eine installierbare Web-App (PWA): kein Browser-Rahmen, eigenes Symbol, Start auch ohne Internet.
+
+1. Alle Dateien aus diesem Ordner ins GitHub-Repository hochladen: `index.html`, `manifest.webmanifest`,
+   `sw.js`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` und `apple-touch-icon.png` (dein Logo als App-Symbol).
+2. Adresse in **Safari** öffnen, einmal komplett laden lassen.
+3. **Teilen → Zum Home-Bildschirm → Hinzufügen**. Die App startet danach im Vollbild.
+
+**Wichtig:** Auf dem iPhone hat die Home-Bildschirm-App einen **eigenen Datenspeicher**, getrennt von Safari.
+Daten, die du vorher in Safari eingegeben hast, sind dort nicht sichtbar. Sichere sie in Safari unter
+**⚙︎ → Datensicherung** und spiele die Datei in der Home-Bildschirm-App wieder ein. Danach nur noch dort arbeiten.
+Sichere regelmäßig. Löscht du die App vom Home-Bildschirm, sind die Daten weg.
+
 ## Auf dem iPhone installieren
 
 1. Die Adresse in **Safari** öffnen.
